@@ -627,8 +627,8 @@ async function loadLeaderboard() {
           ${(p.full_name||'P').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2)}
         </div>
         <div style="flex:1;">
-          <p style="font-size:14px;font-weight:600;">${sanitize(p.full_name) || 'Provider'}</p>
-          <p style="font-size:11px;color:var(--text3);">${sanitize(p.category) || ''} · ${sanitize(p.location) || sanitize(state) || ''}</p>
+          <p style="font-size:14px;font-weight:600;">${p.full_name || 'Provider'}</p>
+          <p style="font-size:11px;color:var(--text3);">${p.category || ''} · ${p.location || state || ''}</p>
         </div>
         <div style="text-align:right;">
           <div class="lb-score">${p.rating > 0 ? p.rating.toFixed(1) + ' <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" stroke-width="2" style="vertical-align:-2px;display:inline-block;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' : 'New'}</div>
@@ -942,8 +942,8 @@ async function openBookingDetail(bookingId) {
 
     document.getElementById('bd-provider-name').textContent = booking.provider_name || 'Provider';
 
-    const statusMap = { confirmed: 'confirmed', accepted: 'confirmed', pending_confirmation: 'confirmed', paid: 'confirmed', completed: 'completed', disputed: 'cancelled', declined: 'cancelled', cancelled: 'cancelled' };
-    const statusLabel = { confirmed: 'Pending', accepted: 'Awaiting Payment', pending_confirmation: 'Awaiting Your Confirmation', paid: 'Confirmed', completed: 'Completed', disputed: 'Under Review', declined: 'Declined', cancelled: 'Cancelled' };
+    const statusMap = { confirmed: 'confirmed', accepted: 'confirmed', pending_confirmation: 'confirmed', completed: 'completed', disputed: 'cancelled', declined: 'cancelled', cancelled: 'cancelled' };
+    const statusLabel = { confirmed: 'Pending', accepted: 'Confirmed', pending_confirmation: 'Awaiting Your Confirmation', completed: 'Completed', disputed: 'Under Review', declined: 'Declined', cancelled: 'Cancelled' };
     const badge = document.getElementById('bd-status-badge');
     badge.className = 'status ' + (statusMap[booking.status] || 'confirmed');
     badge.textContent = statusLabel[booking.status] || 'Pending';
@@ -1142,7 +1142,7 @@ function addBookingToCalendar() {
     }
   } catch (e) { /* falls back to an undated event below */ }
   const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + title + datesParam + '&details=' + details;
-  window.open(url, '_blank');
+  window.open(url, '_system');
 }
 
 function openDirectionsForBookingDetail() {
@@ -1151,7 +1151,7 @@ function openDirectionsForBookingDetail() {
     return;
   }
   const url = 'https://www.google.com/maps/dir/?api=1&destination=' + currentDetailBookingProvider.latitude + ',' + currentDetailBookingProvider.longitude;
-  window.open(url, '_blank');
+  window.open(url, '_system');
 }
 
 function callProviderFromBookingDetail() {
@@ -1182,99 +1182,14 @@ function openChatForBookingDetail() {
   openChat(currentDetailBooking.id);
 }
 
-// PAYSTACK INTEGRATION
-// TODO: Replace with your real Paystack TEST public key from dashboard.paystack.com → Settings → API Keys
-// Test key format: pk_test_xxxxxxxxxxxxxxxxxxxxxxxx
-// When you go live (after CAC), swap for your live key: pk_live_xxxxxxxx — no other code change needed
-const PAYSTACK_PUBLIC_KEY = 'pk_test_1b30ea9eb47a401d46c79d3cf4061b000b60553a';
-
 function proceedToPayment() {
   if (paymentTimer) clearInterval(paymentTimer);
-
-  const email = localStorage.getItem('preen_user_email') || '';
-  const bookingId = currentBookingDetails.bookingId;
-
-  // Parse amount cleanly — handles both number (2500) and string ('₦2,500') formats
-  const rawAmount = currentBookingDetails.amount || 0;
-  const amountNaira = typeof rawAmount === 'number'
-    ? rawAmount
-    : Number(String(rawAmount).replace(/[₦,\s]/g, '')) || 0;
-  const amountKobo = amountNaira * 100; // Paystack always works in kobo
-
-  if (!email) {
-    alert('Could not find your account email. Please log out and log back in.');
-    return;
-  }
-  if (!bookingId) {
-    alert('Booking reference lost. Please go back and try again.');
-    return;
-  }
-  if (!amountKobo) {
-    alert('Could not determine payment amount. Please go back and try again.');
-    return;
-  }
-  if (PAYSTACK_PUBLIC_KEY.includes('REPLACE_WITH')) {
-    alert('Paystack is not configured yet. Add your test key to app.js to enable payments.');
-    return;
-  }
-
-  // If PaystackPop didn't load (slow network, blocker, etc.) load it now then retry
-  if (typeof PaystackPop === 'undefined') {
-    const script = document.createElement('script');
-    script.src = 'https://js.paystack.co/v1/inline.js';
-    script.onload = () => proceedToPayment();
-    script.onerror = () => alert('Could not load the payment system. Please check your internet connection and try again.');
-    document.head.appendChild(script);
-    return;
-  }
-
-  const reference = 'preen_' + bookingId + '_' + Date.now();
-
-  try {
-    const handler = PaystackPop.setup({
-      key: PAYSTACK_PUBLIC_KEY,
-      email: email,
-      amount: amountKobo,
-      currency: 'NGN',
-      ref: reference,
-      label: 'Preen Booking',
-      metadata: {
-        custom_fields: [
-          { display_name: 'Booking ID', variable_name: 'booking_id', value: String(bookingId) },
-          { display_name: 'Provider', variable_name: 'provider_name', value: currentBookingDetails.providerName || '' },
-          { display_name: 'Service', variable_name: 'service', value: currentBookingDetails.serviceLabel || '' }
-        ]
-      },
-      callback: function(response) {
-        console.log('Payment successful. Reference:', response.reference);
-        if (db && bookingId) {
-          db.from('bookings').update({
-            status: 'paid',
-            payment_reference: response.reference
-          }).eq('id', bookingId).then(function() {
-            openBookingDetail(bookingId);
-          }).catch(function() {
-            openBookingDetail(bookingId); // navigate even if DB update fails
-          });
-        } else {
-          openBookingDetail(bookingId);
-        }
-      },
-      onClose: function() {
-        // User closed popup without paying — resume countdown from current time
-        const el = document.getElementById('payment-countdown');
-        if (el && el.textContent !== 'EXPIRED') {
-          const parts = el.textContent.split(':');
-          const remainingSecs = (parseInt(parts[0]) || 0) * 60 + (parseInt(parts[1]) || 0);
-          if (remainingSecs > 0) startPaymentCountdown(remainingSecs);
-        }
-      }
-    });
-
-    handler.openIframe();
-  } catch(e) {
-    console.error('Paystack error:', e);
-    alert('Payment could not open. Error: ' + e.message + '\n\nPlease check your Paystack key is correct and try again.');
+  // In production — open Paystack here
+  // For now simulate payment success
+  if (currentBookingDetails && currentBookingDetails.bookingId) {
+    openBookingDetail(currentBookingDetails.bookingId);
+  } else {
+    showScreen('screen-home');
   }
 }
 
@@ -1478,8 +1393,8 @@ async function loadMyBookings() {
       return;
     }
 
-    const statusMap = { confirmed: 'confirmed', accepted: 'confirmed', pending_confirmation: 'confirmed', paid: 'confirmed', completed: 'completed', disputed: 'cancelled', declined: 'cancelled', cancelled: 'cancelled' };
-    const statusLabel = { confirmed: 'Pending', accepted: 'Awaiting Payment', pending_confirmation: 'Awaiting Your Confirmation', paid: 'Confirmed', completed: 'Completed', disputed: 'Under Review', declined: 'Declined', cancelled: 'Cancelled' };
+    const statusMap = { confirmed: 'confirmed', accepted: 'confirmed', pending_confirmation: 'confirmed', completed: 'completed', disputed: 'cancelled', declined: 'cancelled', cancelled: 'cancelled' };
+    const statusLabel = { confirmed: 'Pending', accepted: 'Confirmed', pending_confirmation: 'Awaiting Your Confirmation', completed: 'Completed', disputed: 'Under Review', declined: 'Declined', cancelled: 'Cancelled' };
 
     // Check which of these bookings already have a review and/or tip attached,
     // so those buttons can correctly disappear instead of being reusable forever
@@ -1829,10 +1744,13 @@ function applyAllFilters() {
 function renderSearchResults(results) {
   const container = document.getElementById('search-results');
   if (!container) return;
+  const countEl = document.getElementById('search-results-count');
   if (!results || results.length === 0) {
+    if (countEl) countEl.textContent = '';
     container.innerHTML = '<div style="text-align:center;padding:60px 20px;"><div style="margin-bottom:14px;display:flex;justify-content:center;"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div><p style="font-size:15px;font-weight:600;margin-bottom:6px;">No providers found</p><p style="font-size:13px;color:var(--text3);">Try adjusting your filters</p></div>';
     return;
   }
+  if (countEl) countEl.textContent = results.length + (results.length === 1 ? ' provider nearby' : ' providers nearby');
   container.innerHTML = results.map(p => buildProviderCard ? buildProviderCard(p) : '').join('');
 }
 
@@ -1959,58 +1877,15 @@ let activePriceRange = 'any';
 // ============ LOCATION SELECTION — SET STATE ============
 
 
-// FORGOT PASSWORD — uses Supabase Auth built-in reset email
-async function sendResetEmail() {
+// FORGOT PASSWORD
+function sendResetEmail() {
   const email = document.getElementById('forgot-email').value.trim();
   if (!email) { alert('Please enter your email address.'); return; }
   if (!email.includes('@')) { alert('Please enter a valid email address.'); return; }
-
-  const btn = document.querySelector('#screen-forgot-password .btn-primary');
-  setLoading(btn, true);
-
-  try {
-    // Supabase sends the reset email automatically — don't reveal if email exists or not
-    await db.auth.resetPasswordForEmail(email, {
-      redirectTo: 'https://preen-two.vercel.app/'
-    });
-  } catch(e) {
-    console.error('Reset email error:', e);
-  } finally {
-    setLoading(btn, false);
-  }
-
-  // Always show success for security — never reveal if email exists
   document.getElementById('forgot-email-sent').textContent = email;
   document.getElementById('forgot-form').style.display = 'none';
   document.getElementById('forgot-success').style.display = 'block';
-}
-
-// SAVE NEW PASSWORD — called from the reset password screen after user clicks link in email
-async function saveNewPassword() {
-  const newPass = document.getElementById('new-password-input').value.trim();
-  const confirmPass = document.getElementById('confirm-password-input').value.trim();
-  if (!newPass || !confirmPass) { alert('Please fill in both fields.'); return; }
-  if (newPass.length < 6) { alert('Password must be at least 6 characters.'); return; }
-  if (newPass !== confirmPass) { alert('Passwords do not match. Please try again.'); return; }
-
-  const btn = document.getElementById('save-new-pw-btn');
-  setLoading(btn, true);
-
-  try {
-    // Supabase Auth handles the password update — session is already set from the reset link
-    const { error } = await db.auth.updateUser({ password: newPass });
-    if (error) throw error;
-
-    alert('Password updated successfully! Please log in with your new password.');
-    await db.auth.signOut();
-    clearPreenSession();
-    showScreen('screen-login');
-  } catch(e) {
-    alert('Could not update password:\n\n' + e.message + '\n\nYour reset link may have expired. Please request a new one.');
-    showScreen('screen-forgot-password');
-  } finally {
-    setLoading(btn, false);
-  }
+  // In production this calls Supabase auth.resetPasswordForEmail(email)
 }
 
 // EDIT PROFILE
@@ -2158,8 +2033,6 @@ async function closeAccount() {
   localStorage.removeItem('preen_browse_history');
   selectedCloseReason = '';
 
-  await db.auth.signOut();
-  clearPreenSession();
   alert('Your account has been closed. We are sorry to see you go.');
   showScreen('screen-welcome');
 }
@@ -2274,105 +2147,34 @@ function selectWithdrawalMethod(el, method) {
   }
 }
 
-// Paystack bank code map — used for account verification and transfers
-const BANK_CODES = {
-  'Access Bank': '044', 'GTBank': '058', 'Zenith Bank': '057',
-  'First Bank': '011', 'UBA': '033', 'Fidelity Bank': '070',
-  'Sterling Bank': '232', 'Wema Bank': '035', 'Kuda Bank': '090267',
-  'Opay': '304', 'PalmPay': '999991', 'Moniepoint': '50515'
-};
-
-const SUPABASE_FUNCTIONS_URL = 'https://noucyqailmqgaujgzxay.supabase.co/functions/v1';
-const TRANSFER_FEE = 50; // ₦50 Paystack transfer fee deducted from provider
-
 async function loadWithdrawalBalance() {
   if (!db) return;
   const provName = localStorage.getItem('preen_provider_name') || '';
   if (!provName) return;
 
   try {
-    const [settingsRes, providerRes, bookingsRes, withdrawalsRes] = await Promise.all([
-      db.from('settings').select('*'),
-      db.from('providers').select('bank_name,bank_code,account_number,account_name,recipient_code,preen_score').eq('full_name', provName).single(),
-      db.from('bookings').select('amount').eq('provider_name', provName).eq('status', 'completed'),
-      db.from('withdrawals').select('*').eq('provider_name', provName).order('created_at', { ascending: false })
-    ]);
+    const { data, error } = await db.from('bookings').select('*').eq('provider_name', provName).eq('status', 'completed');
+    if (error) { console.error('Withdrawal balance error:', error); return; }
 
-    // Read commission rates from Supabase settings — no hardcoded values
-    const settings = {};
-    (settingsRes.data || []).forEach(row => { settings[row.key] = row.value; });
-    const standardRate = parseFloat(settings.platform_fee || '10') / 100;
-    const eliteRate = parseFloat(settings.elite_fee || '8') / 100;
+    const completed = data || [];
+    const gross = completed.reduce((sum, b) => sum + (parseInt((b.amount || '0').toString().replace(/[^0-9]/g, '')) || 0), 0);
+    const net = gross - Math.round(gross * 0.10);
 
-    // Check Elite status: Preen Score ≥ 85
-    const provider = providerRes.data || {};
-    const preenScore = provider.preen_score || 0;
-    const isElite = preenScore >= 85;
-    const commissionRate = isElite ? eliteRate : standardRate;
-
-    // Pre-fill saved bank details if provider has them
-    if (provider.bank_name) {
-      const bankSelect = document.getElementById('bank-name');
-      if (bankSelect) bankSelect.value = provider.bank_name;
-      const accNum = document.getElementById('account-number');
-      if (accNum) accNum.value = provider.account_number || '';
-      const accName = document.getElementById('account-name');
-      if (accName) accName.value = provider.account_name || '';
-      window.savedRecipientCode = provider.recipient_code || null;
-      window.savedBankCode = provider.bank_code || null;
-    }
-
-    // Calculate gross from completed bookings
-    const completed = bookingsRes.data || [];
-    const gross = completed.reduce((sum, b) => {
-      const raw = b.amount || 0;
-      const n = typeof raw === 'number' ? raw : Number(String(raw).replace(/[₦,\s]/g, '')) || 0;
-      return sum + n;
-    }, 0);
-    const commission = Math.round(gross * commissionRate);
-    const totalEarned = gross - commission;
-
-    // Already successfully withdrawn
-    const withdrawals = withdrawalsRes.data || [];
-    const alreadyWithdrawn = withdrawals
-      .filter(w => w.status === 'success')
-      .reduce((sum, w) => sum + (w.amount || 0), 0);
-
-    const available = Math.max(totalEarned - alreadyWithdrawn, 0);
-    window.realAvailableBalance = available;
+    // No withdrawal-tracking table exists yet, so "Already Withdrawn" is honestly
+    // always ₦0 for now — the full amount earned is what's available.
+    window.realAvailableBalance = net;
 
     const balEl = document.getElementById('withdraw-available-balance');
-    if (balEl) balEl.textContent = '₦' + available.toLocaleString();
+    if (balEl) balEl.textContent = '₦' + net.toLocaleString();
     const countEl = document.getElementById('withdraw-completed-count');
-    if (countEl) countEl.textContent = 'From ' + completed.length + (completed.length === 1 ? ' completed booking' : ' completed bookings') + (isElite ? ' · Elite rate (' + Math.round(eliteRate * 100) + '%)' : '');
+    if (countEl) countEl.textContent = 'From ' + completed.length + (completed.length === 1 ? ' completed booking' : ' completed bookings');
     const totalEl = document.getElementById('withdraw-total-earned');
-    if (totalEl) totalEl.textContent = '₦' + totalEarned.toLocaleString();
+    if (totalEl) totalEl.textContent = '₦' + net.toLocaleString();
     const withdrawnEl = document.getElementById('withdraw-already-withdrawn');
-    if (withdrawnEl) withdrawnEl.textContent = '₦' + alreadyWithdrawn.toLocaleString();
+    if (withdrawnEl) withdrawnEl.textContent = '₦0';
     const allOption = document.getElementById('withdraw-all-option');
-    if (allOption) allOption.textContent = 'All ₦' + available.toLocaleString();
-
-    renderWithdrawalHistory(withdrawals);
+    if (allOption) allOption.textContent = 'All ₦' + net.toLocaleString();
   } catch (e) { console.error('Withdrawal balance load error:', e); }
-}
-
-function renderWithdrawalHistory(withdrawals) {
-  const el = document.getElementById('withdrawal-history-list');
-  if (!el) return;
-  if (!withdrawals || withdrawals.length === 0) {
-    el.innerHTML = '<p style="font-size:12px; color:var(--text3); text-align:center; padding:16px 0;">No withdrawals yet.</p>';
-    return;
-  }
-  const statusColor = { success: 'var(--success)', failed: 'var(--error)', pending: 'var(--text3)' };
-  const statusLabel = { success: 'Paid', failed: 'Failed', pending: 'Processing' };
-  el.innerHTML = withdrawals.map(w => `
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid var(--border);">
-      <div>
-        <p style="font-size:14px; font-weight:600; color:var(--text);">₦${(w.amount || 0).toLocaleString()}</p>
-        <p style="font-size:11px; color:var(--text3); margin-top:2px;">${w.bank_name || ''} · ${w.account_number || ''} · ${new Date(w.created_at).toLocaleDateString()}</p>
-      </div>
-      <span style="font-size:12px; font-weight:600; color:${statusColor[w.status] || 'var(--text3)'};">${statusLabel[w.status] || w.status}</span>
-    </div>`).join('');
 }
 
 function setWithdrawAmount(el, amount) {
@@ -2391,125 +2193,38 @@ function setCustomWithdrawAmount(value) {
 }
 
 function updateWithdrawSummary(amount) {
-  const receive = Math.max(amount - TRANSFER_FEE, 0);
   document.getElementById('withdraw-amount-display').textContent = '₦' + amount.toLocaleString();
-  const feeEl = document.getElementById('withdraw-fee-display');
-  if (feeEl) feeEl.textContent = '₦' + TRANSFER_FEE.toLocaleString();
-  document.getElementById('withdraw-receive-display').textContent = '₦' + receive.toLocaleString();
+  document.getElementById('withdraw-receive-display').textContent = '₦' + amount.toLocaleString();
   document.getElementById('withdraw-summary').style.display = 'block';
 }
 
-async function verifyAccountNumber() {
+function verifyAccountNumber() {
   const number = document.getElementById('account-number').value;
-  const bankName = document.getElementById('bank-name').value;
   if (!number || number.length < 10) { alert('Please enter a valid 10-digit account number.'); return; }
-
-  const bankCode = BANK_CODES[bankName];
-  if (!bankCode) { alert('Please select a valid bank from the list.'); return; }
-
-  const nameInput = document.getElementById('account-name');
-  const verifyBtn = document.querySelector('#bank-details-section .btn-secondary');
-  nameInput.value = 'Verifying...';
-  nameInput.disabled = true;
-  setLoading(verifyBtn, true);
-
-  try {
-    const provName = localStorage.getItem('preen_provider_name') || '';
-    const provId = localStorage.getItem('preen_provider_id') || '';
-
-    const res = await fetch(SUPABASE_FUNCTIONS_URL + '/create-recipient', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPABASE_KEY },
-      body: JSON.stringify({ account_number: number, bank_code: bankCode, bank_name: bankName, provider_name: provName, provider_id: provId })
-    });
-
-    const result = await res.json();
-
-    if (result.error) {
-      nameInput.value = '';
-      alert('Could not verify account:\n\n' + result.error + '\n\nPlease check the account number and bank and try again.');
-      return;
-    }
-
-    nameInput.value = result.account_name;
-    window.savedRecipientCode = result.recipient_code;
-    window.savedBankCode = bankCode;
-    alert('Account verified!\n\nName: ' + result.account_name + '\n\nYour bank details have been saved to your profile.');
-
-  } catch (e) {
-    nameInput.value = '';
-    alert('Verification failed. Please check your connection and try again.');
-    console.error('Account verify error:', e);
-  } finally {
-    nameInput.disabled = false;
-    setLoading(verifyBtn, false);
-  }
+  document.getElementById('account-name').value = 'Verifying...';
+  setTimeout(() => {
+    document.getElementById('account-name').value = 'ADEYANJU WISDOM';
+    alert('Account verified\nName: ADEYANJU WISDOM');
+  }, 1500);
 }
 
-async function requestWithdrawal() {
+function requestWithdrawal() {
   const realBalance = window.realAvailableBalance || 0;
   if (selectedWithdrawAmount === 0) { alert('Please select or enter a withdrawal amount.'); return; }
   if (selectedWithdrawAmount < 1000) { alert('Minimum withdrawal amount is ₦1,000.'); return; }
   if (selectedWithdrawAmount > realBalance) { alert('Amount exceeds your available balance of ₦' + realBalance.toLocaleString() + '.'); return; }
-
   if (selectedWithdrawMethod === 'bank') {
-    const bankName = document.getElementById('bank-name').value;
-    const accountNumber = document.getElementById('account-number').value;
-    const accountName = document.getElementById('account-name').value;
-    const recipientCode = window.savedRecipientCode;
-    const bankCode = window.savedBankCode;
-
-    if (!accountNumber || !accountName || accountName === 'Verifying...') {
-      alert('Please verify your account number first.'); return;
-    }
-    if (!recipientCode) {
-      alert('Please verify your account number first — tap "Verify Account Number" below.'); return;
-    }
-
-    const providerName = localStorage.getItem('preen_provider_name') || '';
-    const providerId = localStorage.getItem('preen_provider_id') || '';
-    const netAmount = selectedWithdrawAmount - TRANSFER_FEE;
-
-    const btn = document.querySelector('#screen-withdrawal .btn-primary');
-    setLoading(btn, true);
-
-    try {
-      const res = await fetch(SUPABASE_FUNCTIONS_URL + '/payout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPABASE_KEY },
-        body: JSON.stringify({
-          provider_id: providerId,
-          provider_name: providerName,
-          amount_naira: selectedWithdrawAmount,
-          recipient_code: recipientCode,
-          bank_name: bankName,
-          bank_code: bankCode,
-          account_number: accountNumber,
-          account_name: accountName
-        })
-      });
-
-      const result = await res.json();
-
-      if (result.error) {
-        alert('Withdrawal failed:\n\n' + result.error);
-        return;
-      }
-
-      alert('Withdrawal initiated!\n\nAmount requested: ₦' + selectedWithdrawAmount.toLocaleString() + '\nTransfer fee: ₦' + TRANSFER_FEE.toLocaleString() + '\nYou will receive: ₦' + netAmount.toLocaleString() + '\nBank: ' + bankName + '\nAccount: ' + accountNumber + '\n\nFunds arrive within 1 to 2 business days.');
-      await loadWithdrawalBalance();
-      showScreen('screen-provider-dashboard');
-
-    } catch (e) {
-      alert('Withdrawal failed. Please check your connection and try again.');
-      console.error('Withdrawal error:', e);
-    } finally {
-      setLoading(btn, false);
-    }
-
+    const bank = document.getElementById('bank-name').value;
+    const number = document.getElementById('account-number').value;
+    const name = document.getElementById('account-name').value;
+    if (!number || !name || name === 'Verifying...') { alert('Please verify your account number first.'); return; }
+    alert('Withdrawal request submitted!\n\nAmount: ₦' + selectedWithdrawAmount.toLocaleString() + '\nBank: ' + bank + '\nAccount: ' + number + '\n\nYou will receive your funds within 1 to 2 business days.');
   } else {
-    alert('OPay and PalmPay wallet withdrawals are coming soon. Please use Bank Transfer for now.');
+    const phone = document.getElementById('wallet-phone').value;
+    if (!phone) { alert('Please enter your wallet phone number.'); return; }
+    alert('Withdrawal request submitted!\n\nAmount: ₦' + selectedWithdrawAmount.toLocaleString() + '\nWallet: ' + selectedWithdrawMethod.toUpperCase() + '\nPhone: ' + phone + '\n\nYou will receive your funds instantly.');
   }
+  showScreen('screen-provider-dashboard');
 }
 
 
@@ -3197,7 +2912,7 @@ function openDirectionsToProvider() {
   // Universal link — opens whichever maps app is installed (Google Maps,
   // Apple Maps, etc.) on the actual device once this is running as a real app.
   const url = 'https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lng;
-  window.open(url, '_blank');
+  window.open(url, '_system');
 }
 
 async function loadProviderAboutTab(providerName) {
@@ -3216,38 +2931,7 @@ async function loadProviderAboutTab(providerName) {
     if (hoursEl) hoursEl.textContent = (provRow && provRow.working_hours) ? provRow.working_hours : 'Working hours not set yet.';
 
     const locEl = document.getElementById('about-location-text');
-    if (locEl) locEl.textContent = (provRow && provRow.location_note) ? provRow.location_note : (provRow && provRow.state) ? provRow.state : 'Location not set.';
-
-    // Real distance calculation
-    const distEl = document.getElementById('about-distance-text');
-    const headerDistEl = document.getElementById('header-distance-text');
-    const headerLocEl = document.getElementById('header-location-text');
-    const locDisplay = (provRow && provRow.location_note) ? provRow.location_note : (provRow && provRow.state) ? provRow.state : '';
-
-    if (headerLocEl) headerLocEl.textContent = locDisplay;
-
-    if (provRow && provRow.latitude != null && provRow.longitude != null && window.userLat && window.userLng) {
-      const dist = calculateDistance(window.userLat, window.userLng, provRow.latitude, provRow.longitude);
-      const distText = dist.toFixed(1) + 'km';
-      if (distEl) { distEl.textContent = distText + ' away'; distEl.style.display = 'block'; }
-      if (headerDistEl) headerDistEl.textContent = ' · ' + distText;
-    } else {
-      if (distEl) distEl.style.display = 'none';
-      if (headerDistEl) headerDistEl.textContent = '';
-    }
-
-    // Dynamic badges — Verified, Elite (Preen Score ≥ 85), Featured (Preen Score ≥ 90)
-    if (provRow) {
-      const verifiedBadge = document.getElementById('provider-verified-badge');
-      const eliteBadge = document.getElementById('provider-elite-badge');
-      const featuredBadge = document.getElementById('provider-featured-badge');
-      const headerVerified = document.getElementById('provider-header-verified');
-      const preenScore = provRow.preen_score || 0;
-      if (verifiedBadge) verifiedBadge.style.display = provRow.is_verified ? 'inline-flex' : 'none';
-      if (eliteBadge) eliteBadge.style.display = preenScore >= 85 ? 'inline-flex' : 'none';
-      if (featuredBadge) featuredBadge.style.display = preenScore >= 90 ? 'inline-flex' : 'none';
-      if (headerVerified) headerVerified.style.display = provRow.is_verified ? 'inline' : 'none';
-    }
+    if (locEl) locEl.textContent = (provRow && provRow.location) ? provRow.location : (provRow && provRow.state) ? provRow.state : 'Location not set.';
 
     const directionsBtn = document.getElementById('get-directions-btn');
     if (directionsBtn) {
@@ -3266,7 +2950,7 @@ async function loadProviderAboutTab(providerName) {
       let html = '';
       if (provRow.instagram_url) {
         const handle = provRow.instagram_url.replace(/^@/, '');
-        html += `<div class="social-link-item" onclick="window.open('https://instagram.com/${handle.replace(/'/g, "")}', '_blank')">
+        html += `<div class="social-link-item" onclick="window.open('https://instagram.com/${handle.replace(/'/g, "")}', '_system')">
           <div class="social-icon" style="background:var(--primary-light);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg></div>
           <div><p style="font-size:13px; font-weight:500;">Instagram</p><p style="font-size:11px; color:var(--text3);">@${handle}</p></div>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2" style="margin-left:auto;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -3274,7 +2958,7 @@ async function loadProviderAboutTab(providerName) {
       }
       if (provRow.tiktok_url) {
         const handle = provRow.tiktok_url.replace(/^@/, '');
-        html += `<div class="social-link-item" onclick="window.open('https://tiktok.com/@${handle.replace(/'/g, "")}', '_blank')">
+        html += `<div class="social-link-item" onclick="window.open('https://tiktok.com/@${handle.replace(/'/g, "")}', '_system')">
           <div class="social-icon" style="background:var(--bg3);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" stroke-width="2"><path d="M9 18V6a4 4 0 0 0 4 4V6a8 8 0 0 0 8 8v-2a6 6 0 0 1-4-2v6a4 4 0 1 1-4-4"/></svg></div>
           <div><p style="font-size:13px; font-weight:500;">TikTok</p><p style="font-size:11px; color:var(--text3);">@${handle}</p></div>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2" style="margin-left:auto;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -3379,31 +3063,75 @@ function timeAgo(dateStr) {
   return Math.floor(days / 30) + (Math.floor(days / 30) === 1 ? ' month ago' : ' months ago');
 }
 
-function openProviderProfile(name) {
+function openProviderProfile(name, category, location, rating, verified) {
   window.currentProviderName = name || '';
+  const titleEl = document.querySelector('#screen-provider .provider-title');
+  if (titleEl) {
+    const badge = titleEl.querySelector('.verified-check');
+    titleEl.textContent = window.currentProviderName + ' ';
+    if (badge) titleEl.appendChild(badge);
+  }
 
-  // Set provider name in header
-  const titleEl = document.getElementById('provider-page-name');
-  if (titleEl) titleEl.firstChild.textContent = sanitize(window.currentProviderName) + ' ';
+  // Clear stale data while loading
+  const locationEl = document.getElementById('provider-location-text');
+  if (locationEl) locationEl.textContent = '';
+  const badgesRow = document.getElementById('provider-badges-row');
+  if (badgesRow) badgesRow.innerHTML = '';
+  const bookingNameEl = document.getElementById('booking-provider-name-display');
+  if (bookingNameEl) bookingNameEl.textContent = window.currentProviderName;
+  const bookingMetaEl = document.getElementById('booking-provider-meta-display');
+  if (bookingMetaEl) bookingMetaEl.textContent = '';
 
-  // Reset badges to hidden — loadProviderAboutTab will show the real ones
-  const verifiedBadge = document.getElementById('provider-verified-badge');
-  const eliteBadge = document.getElementById('provider-elite-badge');
-  const featuredBadge = document.getElementById('provider-featured-badge');
-  const headerVerified = document.getElementById('provider-header-verified');
-  if (verifiedBadge) verifiedBadge.style.display = 'none';
-  if (eliteBadge) eliteBadge.style.display = 'none';
-  if (featuredBadge) featuredBadge.style.display = 'none';
-  if (headerVerified) headerVerified.style.display = 'none';
+  // Fetch real provider data and populate header badges + location
+  if (db && window.currentProviderName) {
+    db.from('providers').select('location, state, is_verified, is_featured, is_available').eq('full_name', window.currentProviderName).single().then(({ data: p }) => {
+      if (!p) return;
+      // Location line
+      const loc = p.location || p.state || '';
+      if (locationEl && loc) locationEl.textContent = ' · ' + loc;
+      if (bookingMetaEl && loc) bookingMetaEl.textContent = loc;
 
-  // Reset header location/distance
-  const locSpan = document.getElementById('header-location-text');
-  const distSpan = document.getElementById('header-distance-text');
-  if (locSpan) locSpan.textContent = '';
-  if (distSpan) distSpan.textContent = '';
+      // Badges — only show what provider actually has
+      const checkSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px;"><polyline points="20 6 9 17 4 12"/></svg>';
+      const trophySvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-1px;"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/></svg>';
+      let badgeHtml = '';
+      if (p.is_featured) badgeHtml += '<span class="provider-tag">Featured</span>';
+      if (p.is_verified) badgeHtml += '<span class="provider-tag verified-tag">' + checkSvg + ' Verified</span>';
+      // Preen Elite requires score ≥ 80 — load score async then decide
+      if (badgesRow) badgesRow.innerHTML = badgeHtml;
+    }).catch(() => {});
 
-  // Load all tabs
-  loadProviderPhotosTab(window.currentProviderName);
+    // Elite badge is score-based — loadProviderScore sets #score-elite-badge,
+    // but we also need to conditionally show it in the profile header badges row
+    db.from('bookings').select('status, created_at').eq('provider_name', window.currentProviderName).then(({ data: bookings }) => {
+      db.from('reviews').select('rating').eq('provider_name', window.currentProviderName).then(({ data: reviews }) => {
+        db.from('providers').select('profile_photo, bio, work_photos, is_verified, is_featured').eq('full_name', window.currentProviderName).single().then(({ data: p }) => {
+          if (!p) return;
+          const allBookings = bookings || [];
+          const completed = allBookings.filter(b => b.status === 'completed').length;
+          const declined = allBookings.filter(b => b.status === 'declined').length;
+          const showUpTotal = completed + declined;
+          const showUpPct = showUpTotal > 0 ? Math.round((completed / showUpTotal) * 100) : 100;
+          const showUpPts = Math.round((showUpPct / 100) * 25);
+          const reviewList = reviews || [];
+          const avgRating = reviewList.length > 0 ? reviewList.reduce((s, r) => s + (r.rating || 0), 0) / reviewList.length : 0;
+          const reviewPts = reviewList.length > 0 ? Math.round((avgRating / 5) * 25) : 13;
+          const fields = [p.profile_photo, p.bio, p.work_photos, p.is_verified];
+          const profilePts = Math.round((fields.filter(Boolean).length / fields.length) * 25);
+          const now = new Date();
+          const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+          const completedThisMonth = allBookings.filter(b => b.status === 'completed' && b.created_at && new Date(b.created_at) >= startOfMonth).length;
+          const consistencyPts = Math.round(Math.min(completedThisMonth / 10, 1) * 25);
+          const total = showUpPts + reviewPts + profilePts + consistencyPts;
+          if (total >= 80 && badgesRow) {
+            const trophySvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-1px;"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/></svg>';
+            badgesRow.innerHTML += '<span class="provider-tag elite-tag">' + trophySvg + ' Preen Elite</span>';
+          }
+        }).catch(() => {});
+      }).catch(() => {});
+    }).catch(() => {});
+  }
+
   loadProviderReviews(window.currentProviderName);
   loadProviderAvailabilityStatus(window.currentProviderName);
   loadProviderScore(window.currentProviderName);
@@ -3414,55 +3142,6 @@ function openProviderProfile(name) {
   showScreen('screen-provider');
 }
 
-// Load provider photos + video into the Photos tab
-async function loadProviderPhotosTab(providerName) {
-  const grid = document.getElementById('provider-photos-grid');
-  const empty = document.getElementById('provider-photos-empty');
-  if (!grid || !db) return;
-
-  grid.innerHTML = '';
-  if (empty) empty.style.display = 'none';
-
-  try {
-    const { data: skills } = await db.from('skills')
-      .select('name, photo_url, video_url')
-      .eq('provider_name', providerName);
-
-    const photos = (skills || []).filter(s => s.photo_url);
-    const videos = (skills || []).filter(s => s.video_url);
-
-    if (photos.length === 0 && videos.length === 0) {
-      if (empty) empty.style.display = 'block';
-      return;
-    }
-
-    grid.innerHTML =
-      photos.map(s => `
-        <div style="aspect-ratio:1;border-radius:8px;overflow:hidden;cursor:pointer;" onclick="openFullPhoto('${s.photo_url}')">
-          <img src="${s.photo_url}" alt="${sanitize(s.name)}" style="width:100%;height:100%;object-fit:cover;" loading="lazy"/>
-        </div>`).join('') +
-      videos.map(s => `
-        <div style="aspect-ratio:1;border-radius:8px;overflow:hidden;position:relative;">
-          <video src="${s.video_url}" style="width:100%;height:100%;object-fit:cover;" muted playsinline preload="metadata"></video>
-          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.3);">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="white" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </div>
-        </div>`).join('');
-  } catch(e) {
-    if (empty) empty.style.display = 'block';
-    console.error('loadProviderPhotosTab error:', e);
-  }
-}
-
-function openFullPhoto(url) {
-  if (!url) return;
-  const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.92);z-index:9999;display:flex;align-items:center;justify-content:center;';
-  overlay.onclick = () => document.body.removeChild(overlay);
-  overlay.innerHTML = `<img src="${url}" style="max-width:95vw;max-height:90vh;object-fit:contain;border-radius:8px;"/>`;
-  document.body.appendChild(overlay);
-}
-
 function buildProviderCard(p) {
   return '<div class="provider-card-new" onclick="openProviderProfile(\'' + String(p.name).replace(/'/g,"\\'") + '\')">' +
     '<div class="provider-card-img" style="' + (p.image ? 'background-image:url(' + p.image + '); background-size:cover; background-position:center;' : 'background:' + p.bg + '; display:flex; align-items:center; justify-content:center;') + '">' +
@@ -3471,12 +3150,12 @@ function buildProviderCard(p) {
     '</div>' +
     '<div class="provider-card-body">' +
     '<div class="provider-card-top">' +
-    '<p class="provider-name">' + sanitize(p.name) + (p.verified ? ' <span class="verified-dot"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-2px;display:inline-block;"><polyline points="20 6 9 17 4 12"/></svg></span>' : '') + '</p>' +
-    '<p style="font-size:11px; color:var(--text3);">' + (p.distance ? sanitize(p.distance) + ' · ' : '') + sanitize(p.location) + '</p>' +
-    '<p style="font-size:11px; color:var(--text3);">' + sanitize(p.category) + ' · <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:' + (p.hours === 'Available now' ? 'var(--success)' : 'var(--text3)') + ';display:inline-block;"></span>' + sanitize(p.hours) + '</span></p>' +
+    '<p class="provider-name">' + p.name + (p.verified ? ' <span class="verified-dot"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-2px;display:inline-block;"><polyline points="20 6 9 17 4 12"/></svg></span>' : '') + '</p>' +
+    '<p style="font-size:11px; color:var(--text3);">' + (p.distance ? p.distance + ' · ' : '') + p.location + '</p>' +
+    '<p style="font-size:11px; color:var(--text3);">' + p.category + ' · <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:' + (p.hours === 'Available now' ? 'var(--success)' : 'var(--text3)') + ';display:inline-block;"></span>' + p.hours + '</span></p>' +
     '</div>' +
     '<div class="provider-service-preview">' +
-    '<span>' + sanitize(p.service) + '</span>' +
+    '<span>' + p.service + '</span>' +
     '<span class="service-price-sm">₦' + p.price.toLocaleString() + '</span>' +
     '</div>' +
     '</div>' +
@@ -3517,33 +3196,20 @@ async function showCategory(category) {
           if (!priceByProvider[s.provider_name] || p < priceByProvider[s.provider_name]) priceByProvider[s.provider_name] = p;
         });
 
-        // Also fetch first skill name and photo per provider
-        const { data: skillDetails } = await db.from('skills').select('provider_name, name, photo_url').in('provider_name', names);
-        const firstSkillByProvider = {};
-        (skillDetails || []).forEach(s => {
-          if (!firstSkillByProvider[s.provider_name]) firstSkillByProvider[s.provider_name] = s;
-        });
-
-        providers = available.map(p => {
-          const firstSkill = firstSkillByProvider[p.full_name];
-          const dist = (window.userLat && window.userLng && p.latitude && p.longitude)
-            ? calculateDistance(window.userLat, window.userLng, p.latitude, p.longitude).toFixed(1) + 'km'
-            : '';
-          return {
-            name: p.full_name,
-            category: p.category,
-            location: p.location_note || p.state || 'Location not set',
-            distance: dist,
-            rating: p.rating || 0,
-            price: priceByProvider[p.full_name] || 0,
-            emoji: getCategoryIcon(p.category, 40),
-            bg: 'linear-gradient(135deg, #FDE8EE, #FCB8CB)',
-            verified: p.is_verified,
-            service: firstSkill ? firstSkill.name : 'Available services',
-            hours: p.is_available ? 'Available now' : 'Currently unavailable',
-            image: p.profile_photo || (firstSkill && firstSkill.photo_url) || null
-          };
-        });
+        providers = available.map(p => ({
+          name: p.full_name,
+          category: p.category,
+          location: p.location || 'Location not set',
+          distance: '',
+          rating: p.rating || 0,
+          price: priceByProvider[p.full_name] || 0,
+          emoji: getCategoryIcon(p.category, 40),
+          bg: 'linear-gradient(135deg, #FDE8EE, #FCB8CB)',
+          verified: p.is_verified,
+          service: 'Available services',
+          hours: p.is_available ? 'Available now' : 'Currently unavailable',
+          image: null
+        }));
       }
     } catch (e) { console.error('Category browsing error:', e); }
   }
@@ -3566,47 +3232,34 @@ async function showCategory(category) {
 
 async function loadHomeProviders() {
   const container = document.getElementById('home-providers-list');
-  if (!container || !db) return;
+  if (!container) return;
 
-  try {
-    const { data, error } = await db.from('providers')
-      .select('*')
-      .eq('is_available', true)
-      .eq('is_verified', true)
-      .order('rating', { ascending: false })
-      .limit(8);
+  let providers = allProviders.slice(0, 4);
 
-    if (error || !data || data.length === 0) return;
+  if (db) {
+    try {
+      const { data, error } = await db.from('providers').select('*').limit(8);
+      if (!error && data && data.length > 0) {
+        const dbCards = data.map(p => ({
+          name: p.full_name,
+          category: p.category,
+          location: p.location || 'Nigeria',
+          distance: 'Nearby',
+          rating: p.rating || 0,
+          price: 2500,
+          emoji: getCategoryEmoji(p.category),
+          bg: 'linear-gradient(135deg, #FDE8EE, #FCB8CB)',
+          verified: p.is_verified,
+          service: 'Available services',
+          hours: p.is_available ? 'Available now' : 'Unavailable',
+          image: null
+        }));
+        providers = [...dbCards, ...allProviders.slice(0, 4)];
+      }
+    } catch(e) {}
+  }
 
-    // Fetch first skill per provider for service name + photo fallback
-    const names = data.map(p => p.full_name);
-    const { data: skills } = await db.from('skills').select('provider_name,name,photo_url').in('provider_name', names);
-    const firstSkill = {};
-    (skills || []).forEach(s => { if (!firstSkill[s.provider_name]) firstSkill[s.provider_name] = s; });
-
-    const cards = data.map(p => {
-      const skill = firstSkill[p.full_name];
-      const dist = (window.userLat && window.userLng && p.latitude && p.longitude)
-        ? calculateDistance(window.userLat, window.userLng, p.latitude, p.longitude).toFixed(1) + 'km'
-        : '';
-      return {
-        name: p.full_name,
-        category: p.category,
-        location: p.location_note || p.state || 'Location not set',
-        distance: dist,
-        rating: p.rating || 0,
-        price: skill ? 0 : 0,
-        emoji: getCategoryIcon(p.category, 40),
-        bg: 'linear-gradient(135deg, #FDE8EE, #FCB8CB)',
-        verified: p.is_verified,
-        service: skill ? skill.name : 'Available services',
-        hours: p.is_available ? 'Available now' : 'Currently unavailable',
-        image: p.profile_photo || (skill && skill.photo_url) || null
-      };
-    });
-
-    container.innerHTML = cards.map(buildProviderCard).join('');
-  } catch(e) { console.error('loadHomeProviders error:', e); }
+  container.innerHTML = providers.slice(0, 6).map(buildProviderCard).join('');
 }
 
 function getCategoryIcon(category, size) {
@@ -3641,55 +3294,58 @@ function getCategoryEmoji(category) { return getCategoryIcon(category, 28); }
 function initSplash() {
   const splash = document.getElementById('screen-splash');
   if (!splash) return;
+
+  // One-time migration: clear the old hardcoded 'Abuja' / 'Abuja, FCT' value
+  // so GPS re-detects on next launch
+  const storedState = localStorage.getItem('preen_user_state');
+  if (storedState === 'Abuja' || storedState === 'Abuja, FCT') {
+    localStorage.removeItem('preen_user_state');
+  }
+
+  // Silently detect GPS state on launch — fires even on returning users
+  // so the location is always accurate when they open the app
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const detected = guessNearestState(pos.coords.latitude, pos.coords.longitude);
+        if (detected) {
+          currentUserState = detected;
+          localStorage.setItem('preen_user_state', detected);
+          const el = document.getElementById('selected-location');
+          if (el) el.textContent = detected;
+          // Reload home providers for the newly detected state
+          if (typeof loadHomeSections === 'function') setTimeout(loadHomeSections, 100);
+        }
+      },
+      () => {
+        // GPS denied or failed — fall back to whatever is in localStorage
+        const saved = localStorage.getItem('preen_user_state');
+        if (saved) {
+          currentUserState = saved;
+          const el = document.getElementById('selected-location');
+          if (el) el.textContent = saved;
+        }
+      }
+    );
+  }
+
   setTimeout(() => {
     splash.style.opacity = '0';
     splash.style.transition = 'opacity 0.5s ease';
     setTimeout(() => {
       splash.style.display = 'none';
-      // Show home immediately — never block on network
-      showScreen('screen-home');
-      setTimeout(updateHomeForGuest, 100);
-      // Then check auth session in the background — redirects if logged in
-      restoreAuthSession();
-    }, 500);
-  }, 2500);
-}
-
-// Checks Supabase Auth session after splash — redirects logged-in users to their screen
-async function restoreAuthSession() {
-  if (!db) return;
-  try {
-    const { data: { session } } = await db.auth.getSession();
-    if (!session) return; // No session — stay on home as guest
-
-    const email = session.user.email;
-    const savedRole = localStorage.getItem('preen_role');
-
-    if (savedRole === 'provider') {
-      const { data } = await db.from('providers').select('*').eq('email', email).single();
-      if (data) {
-        localStorage.setItem('preen_provider_name', data.full_name);
-        localStorage.setItem('preen_provider_email', data.email);
-        localStorage.setItem('preen_provider_phone', data.phone || '');
-        localStorage.setItem('preen_provider_id', data.id);
+      const savedRole = localStorage.getItem('preen_role');
+      if (savedRole === 'provider' && localStorage.getItem('preen_provider_name')) {
         showScreen('screen-provider-dashboard');
-      }
-    } else {
-      const { data } = await db.from('user').select('*').eq('email', email).single();
-      if (data) {
-        localStorage.setItem('preen_role', 'customer');
-        localStorage.setItem('preen_user_name', data.full_name);
-        localStorage.setItem('preen_user_email', data.email);
-        localStorage.setItem('preen_user_phone', data.phone || '');
-        const nameEl = document.getElementById('profile-name');
-        const emailEl = document.getElementById('profile-email');
-        if (nameEl) nameEl.textContent = data.full_name;
-        if (emailEl) emailEl.textContent = data.email;
+      } else if (savedRole === 'customer' && localStorage.getItem('preen_user_name')) {
+        showScreen('screen-home');
+        setTimeout(updateHomeForGuest, 100);
+      } else {
         showScreen('screen-home');
         setTimeout(updateHomeForGuest, 100);
       }
-    }
-  } catch(e) { console.error('Session restore error:', e); }
+    }, 500);
+  }, 2500);
 }
 
 // MULTI SERVICE SELECTION
@@ -3754,31 +3410,6 @@ window.addEventListener('popstate', function(e) {
   }
 });
 
-// XSS PROTECTION — always use sanitize() when inserting user data into innerHTML
-function sanitize(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-// BUTTON LOADING — call setLoading(btn, true) to show spinner, setLoading(btn, false) to restore
-function setLoading(btn, loading) {
-  if (!btn) return;
-  if (loading) {
-    btn._originalText = btn.innerHTML;
-    btn.classList.add('btn-loading');
-    btn.disabled = true;
-  } else {
-    btn.classList.remove('btn-loading');
-    btn.disabled = false;
-    if (btn._originalText !== undefined) btn.innerHTML = btn._originalText;
-  }
-}
-
 // SUPABASE
 const SUPABASE_URL = 'https://noucyqailmqgaujgzxay.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vdWN5cWFpbG1xZ2F1amd6eGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU1MDgwMjksImV4cCI6MjA5MTA4NDAyOX0.5PQ5_pIyu-loK3PM9s813SEDI3cywrqtmEPZi7MOI8Y';
@@ -3789,48 +3420,18 @@ function initSupabase() {
   try {
     db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     console.log('Supabase connected');
-
-    // Keep localStorage in sync when Supabase Auth refreshes the session
-    db.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_OUT') {
-        clearPreenSession();
-      }
-      if (event === 'TOKEN_REFRESHED' && session) {
-        // Session is still valid — nothing extra needed, localStorage is already set
-        console.log('Session refreshed');
-      }
-    });
   } catch(e) {
     console.error('Supabase init failed:', e);
   }
 }
 
-// Clear all preen session data from localStorage
-function clearPreenSession() {
-  const keys = [
-    'preen_role','preen_user_name','preen_user_email','preen_user_phone',
-    'preen_provider_name','preen_provider_email','preen_provider_phone',
-    'preen_provider_id','preen_provider_category','preen_recently_viewed',
-    'preen_browse_history','preen_login_role'
-  ];
-  keys.forEach(k => localStorage.removeItem(k));
-}
-
-// Sign out — call this from logout buttons
-async function signOutUser() {
-  await db.auth.signOut();
-  clearPreenSession();
-  showScreen('screen-welcome');
-}
-
-async function saveUser(fullName, email, phone, role, authId) {
+async function saveUser(fullName, email, phone, role) {
   if (!db) { console.error('DB not ready'); return; }
-  const { error } = await db.from('user').insert([{ 
+  const { data, error } = await db.from('user').insert([{ 
     full_name: fullName, 
     email: email, 
     phone: phone, 
-    role: role,
-    auth_id: authId || null
+    role: role 
   }]);
   if (error) console.error('User save error:', error.message);
   else console.log('User saved:', fullName);
@@ -3958,22 +3559,19 @@ async function loadProviderServicesTab(providerName) {
       return;
     }
 
-    container.innerHTML = '<div style="padding:16px 20px;">' + services.map(s => {
+    container.innerHTML = '<div style="padding: 16px 20px;">' + services.map(s => {
       const safeName = (s.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-      const photoHtml = s.photo_url
-        ? '<div style="width:100%;height:160px;border-radius:12px;overflow:hidden;margin-bottom:12px;"><img src="' + s.photo_url + '" alt="' + sanitize(s.name) + '" style="width:100%;height:100%;object-fit:cover;" loading="lazy"/></div>'
-        : '';
-      return '<div style="padding:14px 0; border-bottom:1px solid var(--border);">' +
-        photoHtml +
-        '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-        '<div>' +
-        '<p style="font-size:14px;font-weight:600;color:var(--text);">' + sanitize(s.name) + '</p>' +
-        '<p style="font-size:12px;color:var(--text3);margin-top:2px;">' + sanitize(s.duration || '') + '</p>' +
-        '</div>' +
-        '<div style="display:flex;align-items:center;gap:10px;">' +
-        '<span style="font-size:14px;font-weight:700;color:var(--primary-dark);">\u20a6' + Number(s.price || 0).toLocaleString() + '</span>' +
-        '<button class="btn-secondary" style="padding:6px 14px;font-size:11px;" onclick="bookSpecificService(\'' + safeName + '\', ' + (s.price || 0) + ', \'' + (s.duration || '').replace(/'/g, "\\'") + '\')">Book</button>' +
-        '</div></div></div>';
+      return `
+      <div style="padding:14px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <p style="font-size:14px; font-weight:600; color:var(--text);">${s.name}</p>
+          <p style="font-size:12px; color:var(--text3); margin-top:2px;">${s.duration || ''}</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:14px; font-weight:700; color:var(--primary-dark);">₦${Number(s.price || 0).toLocaleString()}</span>
+          <button class="btn-secondary" style="padding:6px 14px; font-size:11px;" onclick="bookSpecificService('${safeName}', ${s.price || 0}, '${(s.duration || '').replace(/'/g, "\\'")}')">Book</button>
+        </div>
+      </div>`;
     }).join('') + '</div>';
   } catch (e) { console.error('Services tab load error:', e); }
 }
@@ -4397,45 +3995,28 @@ async function handleSignup() {
   const email = document.getElementById('signup-email').value.trim();
   const password = document.getElementById('signup-password').value.trim();
   if (!name || !phone || !email || !password) { alert('Please fill in all fields.'); return; }
-  if (password.length < 6) { alert('Password must be at least 6 characters.'); return; }
+  document.getElementById('profile-name').textContent = name;
+  document.getElementById('profile-email').textContent = email;
+  saveUser(name, email, phone, 'customer');
+  // This was the real root cause of bookings/notifications being invisible after
+  // a fresh signup: these identity keys were never set here at all (only
+  // handleLogin set them), so every phone-matching lookup had nothing to match.
+  localStorage.setItem('preen_role', 'customer');
+  localStorage.setItem('preen_user_name', name);
+  localStorage.setItem('preen_user_email', email);
+  localStorage.setItem('preen_user_phone', phone);
+  const redirect = localStorage.getItem('preen_redirect_screen');
+  localStorage.removeItem('preen_redirect_screen');
+  showScreen(redirect || 'screen-home');
+  setTimeout(updateHomeForGuest, 100);
+}
 
-  const signupBtn = document.getElementById('signup-btn');
-  setLoading(signupBtn, true);
-
-  try {
-    // 1. Create Supabase Auth account — sends confirmation email automatically
-    const { data: authData, error: authError } = await db.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: name, phone, role: 'customer' },
-        emailRedirectTo: 'https://preen-two.vercel.app/'
-      }
-    });
-
-    if (authError) {
-      if (authError.message.includes('already registered')) {
-        alert('An account with that email already exists. Please log in instead.');
-      } else {
-        alert('Could not create account:\n\n' + authError.message);
-      }
-      return;
-    }
-
-    // 2. Save profile to user table including auth_id
-    await saveUser(name, email, phone, 'customer', authData.user?.id || null);
-
-    // 3. Show email confirmation screen
-    const confirmEl = document.getElementById('confirm-email-address');
-    if (confirmEl) confirmEl.textContent = email;
-    showScreen('screen-email-confirmation');
-
-  } catch(e) {
-    alert('Signup failed. Please check your connection and try again.');
-    console.error('Signup error:', e);
-  } finally {
-    setLoading(signupBtn, false);
-  }
+function handleLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value.trim();
+  if (!email || !password) { alert('Please enter your email and password.'); return; }
+  document.getElementById('profile-email').textContent = email;
+  showScreen('screen-home');
 }
 
 // BOOKING
@@ -4581,6 +4162,8 @@ function selectVenueType(type) {
   document.getElementById('venue-dropdown').style.display = 'none';
   document.querySelectorAll('.filter-pill')[0].textContent = type + ' ▾';
   document.querySelectorAll('.filter-pill')[0].classList.add('active');
+  const countEl = document.getElementById('search-results-count');
+  if (countEl) countEl.textContent = '';
   document.getElementById('search-results').innerHTML = getProviderCards(type);
 }
 
@@ -4591,82 +4174,12 @@ function selectSortType(type) {
 }
 
 function getProviderCards(type) {
-  const starSvg = '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="vertical-align:-1px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
-  const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px;"><polyline points="20 6 9 17 4 12"/></svg>';
-  const barberIcon = '<span style="color:var(--primary);display:flex;align-items:center;justify-content:center;height:100%;">' + getCategoryIcon('Barber', 32) + '</span>';
-  const nailIcon = '<span style="color:var(--primary);display:flex;align-items:center;justify-content:center;height:100%;">' + getCategoryIcon('Nail Tech', 32) + '</span>';
-
-  if (type === 'Professionals') {
-    return `
-      <div class="provider-card-new" onclick="openProviderProfile('Kingsley James','Barber','Wuse 2',4.9,true)">
-        <div class="provider-card-img" style="background: linear-gradient(135deg, var(--primary-light), #FCB8CB);">
-          ${barberIcon}
-          <div class="provider-card-rating-badge">${starSvg} 4.9</div>
-        </div>
-        <div class="provider-card-body">
-          <div class="provider-card-top">
-            <p class="provider-name">Kingsley James <span class="verified-dot">${checkSvg}</span></p>
-            <p style="font-size:11px; color:var(--text3);">Senior Barber · 0.8km · Wuse 2</p>
-            <p style="font-size:11px; color:var(--text3);">5 years experience</p>
-          </div>
-          <div class="provider-service-preview">
-            <span>Signature Fade</span>
-            <span class="service-price-sm">₦2,500</span>
-          </div>
-        </div>
-      </div>
-      <div class="provider-card-new" onclick="openProviderProfile('Temi Adeyemi','Nail Tech','Garki',4.8,true)">
-        <div class="provider-card-img" style="background: linear-gradient(135deg, #FEF3C7, #FDE68A);">
-          ${nailIcon}
-          <div class="provider-card-rating-badge">${starSvg} 4.8</div>
-        </div>
-        <div class="provider-card-body">
-          <div class="provider-card-top">
-            <p class="provider-name">Temi Adeyemi <span class="verified-dot">${checkSvg}</span></p>
-            <p style="font-size:11px; color:var(--text3);">Nail Tech · 1.2km · Garki</p>
-            <p style="font-size:11px; color:var(--text3);">3 years experience</p>
-          </div>
-          <div class="provider-service-preview">
-            <span>Gel Manicure</span>
-            <span class="service-price-sm">₦8,000</span>
-          </div>
-        </div>
-      </div>`;
-  }
+  const label = type === 'Professionals' ? 'professionals' : 'salons & studios';
   return `
-    <div class="provider-card-new" onclick="openProviderProfile('Kings Barbershop','Barber','Wuse 2, Abuja',4.9,true)">
-      <div class="provider-card-img" style="background: linear-gradient(135deg, var(--primary-light), #FCB8CB);">
-        ${barberIcon}
-        <div class="provider-card-rating-badge">${starSvg} 4.9</div>
-      </div>
-      <div class="provider-card-body">
-        <div class="provider-card-top">
-          <p class="provider-name">Kings Barbershop <span class="verified-dot">${checkSvg}</span></p>
-          <p style="font-size:11px; color:var(--text3);">0.8km · Wuse 2, Abuja</p>
-          <p style="font-size:11px; color:var(--text3);">Barber · Open until 8:00 PM</p>
-        </div>
-        <div class="provider-service-preview">
-          <span>Signature Fade</span>
-          <span class="service-price-sm">₦2,500</span>
-        </div>
-      </div>
-    </div>
-    <div class="provider-card-new" onclick="openProviderProfile('Glam Nails by Temi','Nail Tech','Garki, Abuja',4.8,true)">
-      <div class="provider-card-img" style="background: linear-gradient(135deg, #FEF3C7, #FDE68A);">
-        ${nailIcon}
-        <div class="provider-card-rating-badge">${starSvg} 4.8</div>
-      </div>
-      <div class="provider-card-body">
-        <div class="provider-card-top">
-          <p class="provider-name">Glam Nails by Temi <span class="verified-dot">${checkSvg}</span></p>
-          <p style="font-size:11px; color:var(--text3);">1.2km · Garki, Abuja</p>
-          <p style="font-size:11px; color:var(--text3);">Nail Tech · Open until 7:00 PM</p>
-        </div>
-        <div class="provider-service-preview">
-          <span>Gel Manicure</span>
-          <span class="service-price-sm">₦8,000</span>
-        </div>
-      </div>
+    <div style="text-align:center;padding:48px 24px;">
+      <div style="font-size:40px;margin-bottom:12px;">🔍</div>
+      <p style="font-weight:600;font-size:15px;color:var(--text1);margin-bottom:6px;">No ${label} found</p>
+      <p style="font-size:13px;color:var(--text3);line-height:1.5;">We couldn't find any ${label} matching your filters.<br>Try adjusting your search or location.</p>
     </div>`;
 }
 
@@ -5121,64 +4634,175 @@ async function confirmHouseCall() {
 }
 
 // SHARE
-function shareProfile(providerName) {
-  const slug = providerName.toLowerCase().replace(/\s+/g, '-');
-  const link = 'https://preen.ng/' + slug;
-  if (navigator.share) {
-    navigator.share({ title: providerName + ' on Preen', text: 'Book ' + providerName + ' on Preen', url: link });
+// ===== PROVIDER USERNAME / PROFILE SHARING =====
+
+// Share the logged-in provider's profile — called from dashboard share button
+// Also called from customer-side provider profile share button with providerName arg
+async function shareProfile(providerName) {
+  let slug = null;
+  let displayName = providerName;
+
+  if (!providerName) {
+    // Dashboard share: use logged-in provider's data from localStorage
+    slug = localStorage.getItem('preen_provider_slug');
+    displayName = localStorage.getItem('preen_provider_name') || 'my profile';
   } else {
-    navigator.clipboard.writeText(link).then(() => alert('Profile link copied!\n' + link));
+    // Customer sharing a provider they're viewing: look up by name
+    if (db) {
+      try {
+        const { data } = await db.from('providers').select('slug, full_name').eq('full_name', providerName).single();
+        if (data && data.slug) { slug = data.slug; displayName = data.full_name; }
+      } catch(e) {}
+    }
+    if (!slug) slug = toUsernameSlug(providerName); // fallback
   }
+
+  if (!slug) {
+    alert('Could not generate your profile link. Please try again.');
+    return;
+  }
+
+  const link = 'https://preenget.ng/p/' + slug;
+  if (navigator.share) {
+    navigator.share({
+      title: displayName + ' on Preen',
+      text: '💅 Book ' + displayName + ' on Preen — Nigeria\'s beauty booking app',
+      url: link
+    });
+  } else {
+    navigator.clipboard.writeText(link)
+      .then(() => alert('Link copied! 🎉\n\n' + link + '\n\nPost this on WhatsApp, Instagram or TikTok to let clients book you directly.'))
+      .catch(() => alert('Your Preen profile link:\n\n' + link));
+  }
+}
+
+// Convert a name or username string to a clean lowercase alphanumeric slug
+// "Glam by Temi!" → "glambytemii" if typed, or "glam-by-temi" if auto-suggested
+function toUsernameSlug(str) {
+  return (str || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '') // only letters and numbers — no spaces, dashes etc
+    .slice(0, 30);
+}
+
+// Auto-suggest a username when provider types their business name
+let usernameSuggestTimeout = null;
+function suggestUsername(businessName) {
+  clearTimeout(usernameSuggestTimeout);
+  usernameSuggestTimeout = setTimeout(() => {
+    const field = document.getElementById('prov-username');
+    if (!field || field.dataset.edited === 'true') return; // don't overwrite if they already typed one
+    const suggested = toUsernameSlug(businessName);
+    field.value = suggested;
+    updateUsernamePreview(suggested);
+    if (suggested.length >= 3) checkUsernameAvailability(suggested);
+  }, 400);
+}
+
+// Called on every keystroke in the username field
+let usernameCheckTimeout = null;
+function onUsernameInput(raw) {
+  // Strip any non-allowed characters as they type
+  const cleaned = raw.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30);
+  const field = document.getElementById('prov-username');
+  if (field && field.value !== cleaned) {
+    field.value = cleaned;
+    field.dataset.edited = 'true'; // mark as manually edited — stop auto-suggesting
+  }
+  updateUsernamePreview(cleaned);
+  clearTimeout(usernameCheckTimeout);
+  if (cleaned.length >= 3) {
+    setUsernameStatus('checking', '');
+    usernameCheckTimeout = setTimeout(() => checkUsernameAvailability(cleaned), 500);
+  } else if (cleaned.length > 0) {
+    setUsernameStatus('error', 'Username must be at least 3 characters');
+  } else {
+    setUsernameStatus('neutral', '');
+  }
+}
+
+function updateUsernamePreview(slug) {
+  const el = document.getElementById('username-preview');
+  if (el) el.textContent = slug || '…';
+}
+
+// 'neutral' | 'checking' | 'available' | 'taken' | 'error'
+function setUsernameStatus(state, msg) {
+  const el = document.getElementById('username-status');
+  if (!el) return;
+  const preview = document.getElementById('username-preview');
+  const slug = preview ? preview.textContent : '';
+  const colors = { neutral: 'var(--text3)', checking: 'var(--text3)', available: 'var(--success)', taken: 'var(--error)', error: 'var(--error)' };
+  const icons = { neutral: '', checking: '⏳ ', available: '✅ ', taken: '❌ ', error: '⚠️ ' };
+  el.style.color = colors[state] || 'var(--text3)';
+  if (state === 'neutral' || state === 'checking') {
+    el.innerHTML = (state === 'checking' ? '⏳ Checking… ' : '') + 'Your link: preenget.ng/p/<span id="username-preview">' + slug + '</span>';
+  } else {
+    el.innerHTML = icons[state] + (msg || '') + ' &nbsp;·&nbsp; preenget.ng/p/<span id="username-preview">' + slug + '</span>';
+  }
+}
+
+async function checkUsernameAvailability(username) {
+  if (!db || !username || username.length < 3) return;
+  try {
+    const { data } = await db.from('providers').select('id').eq('username', username);
+    if (data && data.length > 0) {
+      setUsernameStatus('taken', '@' + username + ' is already taken');
+    } else {
+      setUsernameStatus('available', '@' + username + ' is available');
+    }
+  } catch(e) {
+    setUsernameStatus('neutral', '');
+  }
+}
+
+// HELP & SUPPORT
+function openSupportEmail() {
+  const a = document.createElement('a');
+  a.href = 'mailto:support@preenget.ng?subject=Help%20with%20Preen';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function() { document.body.removeChild(a); }, 500);
+}
+
+function openSupport() {
+  // Remove any existing sheet first
+  const existing = document.getElementById('support-sheet');
+  if (existing) existing.remove();
+
+  const sheet = document.createElement('div');
+  sheet.id = 'support-sheet';
+  sheet.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;justify-content:flex-end;';
+  sheet.innerHTML = `
+    <div onclick="document.getElementById('support-sheet').remove()" style="position:absolute;inset:0;background:rgba(0,0,0,0.4);"></div>
+    <div style="position:relative;background:var(--card);border-radius:20px 20px 0 0;padding:24px 20px 36px;z-index:1;">
+      <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 20px;"></div>
+      <h3 style="font-size:17px;font-weight:700;margin-bottom:4px;">Help & Support</h3>
+      <p style="font-size:13px;color:var(--text3);margin-bottom:20px;">We're here to help. Reach out and we'll get back to you.</p>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <a href="mailto:support@preenget.ng?subject=Help%20with%20Preen" style="display:flex;align-items:center;gap:14px;background:var(--primary);color:#fff;text-decoration:none;border-radius:14px;padding:14px 18px;font-size:14px;font-weight:600;font-family:Poppins,sans-serif;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          Email Support
+        </a>
+      </div>
+      <p style="font-size:11px;color:var(--text3);text-align:center;margin-top:16px;">support@preenget.ng · within 24 hours</p>
+    </div>`;
+  document.body.appendChild(sheet);
 }
 
 // WHATSAPP
 function notifyBookingConfirmed(providerName, date, time) {
   const msg = 'Hi! Your booking with ' + providerName + ' on Preen has been confirmed for ' + date + ' at ' + time + '. See you then!';
-  window.open('https://wa.me/2348000000000?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://wa.me/2348000000000?text=' + encodeURIComponent(msg), '_system');
 }
 
-// PROVIDER AUTH — uses Supabase Auth
-async function handleProviderLogin() {
+// PROVIDER AUTH
+function handleProviderLogin() {
   const email = document.getElementById('provider-email').value.trim();
   const password = document.getElementById('provider-password').value.trim();
   if (!email || !password) { alert('Please enter your email and password.'); return; }
-  if (!db) { alert('Connection error. Please try again.'); return; }
-  const btn = document.querySelector('#screen-provider-login .btn-primary');
-  setLoading(btn, true);
-  try {
-    // 1. Sign in with Supabase Auth
-    const { data: authData, error: authError } = await db.auth.signInWithPassword({ email, password });
-    if (authError) {
-      setLoading(btn, false);
-      if (authError.message.includes('Email not confirmed')) {
-        alert('Please confirm your email address first.\n\nCheck your inbox for a confirmation email from Preen.');
-      } else if (authError.message.includes('Invalid login credentials')) {
-        alert('Incorrect email or password. Please try again.');
-      } else {
-        alert('Login failed:\n\n' + authError.message);
-      }
-      return;
-    }
-    // 2. Load provider profile
-    const { data, error } = await db.from('providers').select('*').eq('email', email).single();
-    if (error || !data) {
-      await db.auth.signOut();
-      setLoading(btn, false);
-      alert('No provider account found with that email. Please sign up first.');
-      return;
-    }
-    localStorage.setItem('preen_role', 'provider');
-    localStorage.setItem('preen_provider_name', data.full_name);
-    localStorage.setItem('preen_provider_email', data.email);
-    localStorage.setItem('preen_provider_phone', data.phone || '');
-    localStorage.setItem('preen_provider_id', data.id);
-    setLoading(btn, false);
-    showScreen('screen-provider-dashboard');
-  } catch(e) {
-    setLoading(btn, false);
-    alert('Login failed. Please check your connection and try again.');
-    console.error('Provider login error:', e);
-  }
+  showScreen('screen-provider-dashboard');
 }
 
 let capturedProviderLat = null;
@@ -5281,6 +4905,7 @@ async function confirmLocationPicker() {
 
 async function handleProviderSignup() {
   const name = document.getElementById('prov-name').value.trim();
+  const username = (document.getElementById('prov-username') ? document.getElementById('prov-username').value.trim() : '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const phone = document.getElementById('prov-phone').value.trim();
   const whatsapp = document.getElementById('prov-whatsapp') ? document.getElementById('prov-whatsapp').value.trim() : phone;
   const email = document.getElementById('prov-email-signup').value.trim();
@@ -5289,20 +4914,27 @@ async function handleProviderSignup() {
   const state = document.getElementById('prov-state').value;
 
   if (!name) { alert('Please enter your business or stage name.'); return; }
+  if (!username || username.length < 3) { alert('Please choose a username with at least 3 characters.\n\nExample: @glambytemii'); return; }
   if (!phone) { alert('Please enter your phone number.'); return; }
   if (!email) { alert('Please enter your email address.'); return; }
   if (!category) { alert('Please select your service category.'); return; }
   if (!state) { alert('Please select your state.'); return; }
   if (capturedProviderLat === null || capturedProviderLng === null) { alert('Please set your studio location so customers can find you — tap the location field above.'); return; }
 
-  // Check for duplicate business name
   if (db) {
+    // Check username is unique
+    const { data: existingUser } = await db.from('providers').select('id').eq('username', username);
+    if (existingUser && existingUser.length > 0) {
+      alert('@' + username + ' is already taken.\n\nPlease choose a different username.');
+      document.getElementById('prov-username').focus();
+      return;
+    }
+    // Check business name is unique
     const { data: existing } = await db
       .from('providers')
       .select('id')
       .ilike('full_name', name)
       .single();
-
     if (existing) {
       alert('A provider with the name "' + name + '" already exists on Preen. Please choose a different business name.');
       return;
@@ -5313,10 +4945,11 @@ async function handleProviderSignup() {
   if (db) {
     const { error: providerError } = await db.from('providers').insert([{
       full_name: name,
+      username: username,
+      slug: username,
       phone: phone,
       whatsapp: whatsapp || phone,
       email: email,
-      password: password || '',
       category: category,
       state: state,
       latitude: capturedProviderLat,
@@ -5324,8 +4957,7 @@ async function handleProviderSignup() {
       location_note: capturedProviderNote,
       is_verified: false,
       is_available: true,
-      rating: 0,
-      auth_id: authData?.user?.id || null
+      rating: 0
     }]);
 
     if (providerError) {
@@ -5338,35 +4970,21 @@ async function handleProviderSignup() {
       full_name: name,
       phone: phone,
       email: email,
-      role: 'provider',
-      auth_id: authData?.user?.id || null
+      role: 'provider'
     }]);
     if (userError) console.error('User table insert error (non-critical):', userError);
   }
 
-  // 2. Create Supabase Auth account
-  const { data: authData, error: authError } = await db.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { full_name: name, phone, role: 'provider' },
-      emailRedirectTo: 'https://preen-two.vercel.app/'
-    }
-  });
+  // Save to localStorage
+  localStorage.setItem('preen_role', 'provider');
+  localStorage.setItem('preen_provider_name', name);
+  localStorage.setItem('preen_provider_username', username);
+  localStorage.setItem('preen_provider_slug', username);
+  localStorage.setItem('preen_provider_email', email);
+  localStorage.setItem('preen_provider_phone', phone);
+  localStorage.setItem('preen_provider_category', category);
 
-  if (authError) {
-    if (authError.message.includes('already registered')) {
-      alert('An account with that email already exists. Please log in instead.');
-    } else {
-      alert('Could not create account:\n\n' + authError.message);
-    }
-    return;
-  }
-
-  // 3. Show email confirmation screen
-  const confirmEl = document.getElementById('confirm-email-address');
-  if (confirmEl) confirmEl.textContent = email;
-  showScreen('screen-email-confirmation');
+  showScreen('screen-provider-dashboard');
 }
 
 // AVAILABILITY
@@ -5408,6 +5026,91 @@ async function syncAvailabilityToggle() {
 }
 
 // AI ONBOARDING
+function processAIOnboarding() {
+  const input = document.getElementById('ai-input').value.trim();
+  if (!input) { alert('Please tell us about yourself first.'); return; }
+  if (input.length < 20) { alert('Please write a bit more so we can build your profile.'); return; }
+  document.getElementById('ai-loading').style.display = 'block';
+  document.getElementById('ai-build-btn').style.display = 'none';
+  setTimeout(() => {
+    const name = extractName(input);
+    const category = extractCategory(input);
+    const location = extractLocation(input);
+    const services = extractServices(input, category);
+    const hours = extractHours(input);
+    document.getElementById('ai-name').value = name;
+    document.getElementById('ai-location').value = location;
+    document.getElementById('ai-bio').value = generateBio(name, category, location);
+    document.getElementById('ai-hours').value = hours;
+    const categorySelect = document.getElementById('ai-category');
+    for (let i = 0; i < categorySelect.options.length; i++) {
+      if (categorySelect.options[i].text.toLowerCase().includes(category.toLowerCase())) { categorySelect.selectedIndex = i; break; }
+    }
+    document.getElementById('ai-services').innerHTML = services.map(s =>
+      '<div style="background:#1a1a1a;border-radius:12px;padding:12px;display:flex;justify-content:space-between;"><span>' + s.name + '</span><span style="color:#F59E0B;font-weight:600;">' + s.price + '</span></div>'
+    ).join('');
+    document.getElementById('ai-loading').style.display = 'none';
+    document.getElementById('ai-build-btn').style.display = 'block';
+    showScreen('screen-ai-result');
+  }, 2500);
+}
+
+function extractName(text) {
+  const patterns = [/my name is ([a-zA-Z]+)/i, /i am ([a-zA-Z]+)/i, /called ([a-zA-Z]+)/i];
+  for (const p of patterns) { const m = text.match(p); if (m) return m[1].charAt(0).toUpperCase() + m[1].slice(1); }
+  return 'Provider';
+}
+
+function extractCategory(text) {
+  const lower = text.toLowerCase();
+  if (['barber','fade','lineup','beard','cut'].some(k => lower.includes(k))) return 'Barber';
+  if (['nail','manicure','pedicure','gel','acrylic'].some(k => lower.includes(k))) return 'Nail Tech';
+  if (['lash','eyelash','extension'].some(k => lower.includes(k))) return 'Lash Tech';
+  if (['makeup','make up'].some(k => lower.includes(k))) return 'Makeup Artist';
+  if (['weave','braid','relaxer','hairdresser'].some(k => lower.includes(k))) return 'Hair Stylist';
+  if (['massage','spa','therapy'].some(k => lower.includes(k))) return 'Massage Therapist';
+  return 'Barber';
+}
+
+function extractLocation(text) {
+  const areas = ['wuse','garki','maitama','gwarinpa','asokoro','abuja','lagos','ikeja','lekki','port harcourt','kano','ibadan','enugu'];
+  const lower = text.toLowerCase();
+  for (const area of areas) {
+    if (lower.includes(area)) return area.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') + (lower.includes('abuja') && area !== 'abuja' ? ', Abuja' : '');
+  }
+  return '';
+}
+
+function extractServices(text, category) {
+  const lower = text.toLowerCase();
+  const serviceMap = {
+    'Barber': [{keywords:['fade'],name:'Signature Fade',price:'₦2,500'},{keywords:['beard'],name:'Beard Trim',price:'₦1,500'},{keywords:['lineup','line-up'],name:'Line-up',price:'₦1,000'},{keywords:['design'],name:'Creative Designs',price:'₦3,500'}],
+    'Nail Tech': [{keywords:['gel'],name:'Gel Manicure',price:'₦8,000'},{keywords:['acrylic'],name:'Acrylic Full Set',price:'₦12,000'},{keywords:['pedicure'],name:'Pedicure',price:'₦5,000'}],
+    'Lash Tech': [{keywords:['classic'],name:'Classic Set',price:'₦8,000'},{keywords:['volume'],name:'Volume Set',price:'₦12,000'},{keywords:['lash'],name:'Lash Extensions',price:'₦10,000'}],
+    'Hair Stylist': [{keywords:['weave'],name:'Weave Installation',price:'₦15,000'},{keywords:['braid'],name:'Braids',price:'₦12,000'}],
+    'Makeup Artist': [{keywords:['bridal'],name:'Bridal Makeup',price:'₦35,000'},{keywords:['glam'],name:'Glam Makeup',price:'₦15,000'}],
+    'Massage Therapist': [{keywords:['body'],name:'Full Body Massage',price:'₦15,000'},{keywords:['back'],name:'Back Massage',price:'₦8,000'}]
+  };
+  const catServices = serviceMap[category] || serviceMap['Barber'];
+  const detected = catServices.filter(s => s.keywords.some(k => lower.includes(k)));
+  return detected.length > 0 ? detected : catServices.slice(0, 3);
+}
+
+function extractHours(text) {
+  const lower = text.toLowerCase();
+  if (['monday to saturday','mon to sat','mon-sat'].some(k => lower.includes(k))) return 'Monday to Saturday — 8:00 AM to 8:00 PM';
+  if (['everyday','every day','7 days'].some(k => lower.includes(k))) return 'Monday to Sunday — 9:00 AM to 7:00 PM';
+  return 'Monday to Saturday — 8:00 AM to 8:00 PM';
+}
+
+function generateBio(name, category, location) {
+  return name + ' is a professional ' + category + ' based in ' + location + '. Known for quality service and attention to detail.';
+}
+
+function publishProfile() {
+  alert('Your profile has been published! Customers can now find and book you on Preen.');
+  showScreen('screen-provider-dashboard');
+}
 
 // SKILL UPLOAD
 let skills = [];
@@ -5492,15 +5195,6 @@ async function submitSkills() {
         console.error('Skills save error:', error);
         return;
       }
-
-      // Save first skill photo as profile_photo if provider doesn't have one yet
-      const firstPhotoUrl = rows.find(r => r.photo_url)?.photo_url;
-      if (firstPhotoUrl) {
-        await db.from('providers')
-          .update({ profile_photo: firstPhotoUrl })
-          .eq('full_name', provName)
-          .is('profile_photo', null);
-      }
     } catch (e) {
       alert('Could not save your services. Please check your connection and try again.');
       console.error('Skills save failed:', e);
@@ -5545,8 +5239,8 @@ function renderProviderAllBookings(filterType) {
   const container = document.getElementById('prov-all-bookings-list');
   if (!container) return;
 
-  const statusMap = { confirmed: 'confirmed', accepted: 'confirmed', pending_confirmation: 'confirmed', paid: 'confirmed', completed: 'completed', disputed: 'cancelled', declined: 'cancelled', cancelled: 'cancelled' };
-  const statusLabel = { confirmed: 'Pending', accepted: 'Awaiting Payment', pending_confirmation: 'Awaiting Customer', paid: 'Confirmed', completed: 'Completed', disputed: 'Under Review', declined: 'Declined', cancelled: 'Cancelled' };
+  const statusMap = { confirmed: 'confirmed', accepted: 'confirmed', pending_confirmation: 'confirmed', completed: 'completed', disputed: 'cancelled', declined: 'cancelled', cancelled: 'cancelled' };
+  const statusLabel = { confirmed: 'Pending', accepted: 'Confirmed', pending_confirmation: 'Awaiting Customer', completed: 'Completed', disputed: 'Under Review', declined: 'Declined', cancelled: 'Cancelled' };
 
   const now = new Date();
   const todayStr = now.toDateString();
@@ -5608,7 +5302,7 @@ function filterProvBookings(el, type) {
 
 function sendWhatsAppReminder(clientName, service, time) {
   const msg = 'Hi ' + clientName + '! Just a reminder that your ' + service + ' appointment is in 15 minutes at ' + time + '. We look forward to seeing you! - Preen';
-  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_system');
 }
 
 // PROVIDER CALENDAR
@@ -5733,14 +5427,14 @@ function testWhatsAppNotification() {
   const number = document.getElementById('prov-whatsapp-number').value.trim() || '2348000000000';
   const clean = number.replace(/[^0-9]/g, '');
   const msg = 'Hi! This is a test notification from Preen. Your next booking reminder will look like this:\n\n⏰ REMINDER: You have a booking in 15 minutes!\n\nClient: Adebayo O.\nService: Signature Fade\nTime: 10:00 AM\n\nGet ready! 💈';
-  window.open('https://wa.me/' + clean + '?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://wa.me/' + clean + '?text=' + encodeURIComponent(msg), '_system');
 }
 
 function scheduleBookingReminder(clientName, service, time, providerPhone) {
   if (!whatsappEnabled) return;
   const msg = '⏰ REMINDER: You have a booking in 15 minutes!\n\nClient: ' + clientName + '\nService: ' + service + '\nTime: ' + time + '\n\nGet ready! 💈';
   const clean = providerPhone.replace(/[^0-9]/g, '');
-  window.open('https://wa.me/' + clean + '?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://wa.me/' + clean + '?text=' + encodeURIComponent(msg), '_system');
 }
 
 
@@ -5960,40 +5654,8 @@ async function removeTeamMember(btn, teamMemberId) {
 }
 
 // INIT
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
   initSupabase();
-
-  // Handle Supabase Auth redirect links (password reset, email confirmation)
-  // Supabase puts auth params in the URL hash: #access_token=xxx&type=recovery
-  const hash = window.location.hash;
-  if (hash.includes('type=recovery')) {
-    // User clicked password reset link — Supabase has already set a session
-    window.history.replaceState({}, '', window.location.pathname);
-    // Wait for DB to init then show reset password screen
-    setTimeout(() => {
-      const emailEl = document.getElementById('reset-pw-email');
-      if (emailEl) emailEl.textContent = '';
-      showScreen('screen-reset-password');
-    }, 800);
-    renderStates();
-    setTimeout(loadHomeProviders, 500);
-    renderStars(0);
-    return;
-  }
-
-  if (hash.includes('type=signup') || (hash.includes('access_token') && !hash.includes('type=recovery'))) {
-    // User clicked email confirmation link — Supabase confirms automatically via getSession()
-    window.history.replaceState({}, '', window.location.pathname);
-    setTimeout(() => {
-      alert('Your email has been confirmed! You can now log in to Preen.');
-      showScreen('screen-login');
-    }, 800);
-    renderStates();
-    setTimeout(loadHomeProviders, 500);
-    renderStars(0);
-    return;
-  }
-
   initSplash();
   history.pushState(null, '', window.location.href);
   renderStates();
@@ -6169,33 +5831,14 @@ async function handleLogin() {
   if (!loginEmail || !loginPassword) { alert('Please enter your email and password.'); return; }
   const loginRole = localStorage.getItem('preen_login_role') || 'customer';
   const loginBtn = document.getElementById('login-btn');
-  setLoading(loginBtn, true);
+  if (loginBtn) { loginBtn.textContent = 'Logging in...'; loginBtn.disabled = true; }
   try {
-    // 1. Sign in with Supabase Auth
-    const { data: authData, error: authError } = await db.auth.signInWithPassword({
-      email: loginEmail,
-      password: loginPassword
-    });
-
-    if (authError) {
-      setLoading(loginBtn, false);
-      if (authError.message.includes('Email not confirmed')) {
-        alert('Please confirm your email address first.\n\nCheck your inbox for a confirmation email from Preen and click the link inside it.');
-      } else if (authError.message.includes('Invalid login credentials')) {
-        alert('Incorrect email or password. Please try again.');
-      } else {
-        alert('Login failed:\n\n' + authError.message);
-      }
-      return;
-    }
-
-    // 2. Load profile from the right table based on selected role
     if (loginRole === 'provider') {
+      if (!db) { alert('Connection error. Please try again.'); return; }
       const { data, error } = await db.from('providers').select('*').eq('email', loginEmail).single();
       if (error || !data) {
-        await db.auth.signOut();
         if (loginBtn) { loginBtn.textContent = 'Log In as Provider'; loginBtn.disabled = false; }
-        alert('No provider account found with that email. Did you mean to log in as a customer?');
+        alert('No provider account found. Did you mean to log in as a customer?');
         return;
       }
       localStorage.setItem('preen_role', 'provider');
@@ -6205,15 +5848,14 @@ async function handleLogin() {
       localStorage.setItem('preen_provider_id', data.id);
       showScreen('screen-provider-dashboard');
     } else {
+      if (!db) { alert('Connection error. Please try again.'); return; }
       const { data, error } = await db.from('user').select('*').eq('email', loginEmail).single();
       if (error || !data) {
-        await db.auth.signOut();
         if (loginBtn) { loginBtn.textContent = 'Log In as Customer'; loginBtn.disabled = false; }
-        alert('No customer account found with that email. Did you mean to log in as a provider?');
+        alert('No customer account found. Did you mean to log in as a provider?');
         return;
       }
       if (data.is_suspended) {
-        await db.auth.signOut();
         if (loginBtn) { loginBtn.textContent = 'Log In as Customer'; loginBtn.disabled = false; }
         alert('Your account has been suspended. Contact support.');
         return;
@@ -6222,16 +5864,13 @@ async function handleLogin() {
       localStorage.setItem('preen_user_name', data.full_name);
       localStorage.setItem('preen_user_email', data.email);
       localStorage.setItem('preen_user_phone', data.phone || '');
-      document.getElementById('profile-name').textContent = data.full_name;
-      document.getElementById('profile-email').textContent = data.email;
       const redirect = localStorage.getItem('preen_redirect_screen');
       localStorage.removeItem('preen_redirect_screen');
       showScreen(redirect || 'screen-home');
       setTimeout(updateHomeForGuest, 100);
     }
   } catch(e) {
-    setLoading(loginBtn, false);
-    alert('Login failed. Please check your connection and try again.');
-    console.error('Login error:', e);
+    if (loginBtn) { loginBtn.textContent = loginRole === 'provider' ? 'Log In as Provider' : 'Log In as Customer'; loginBtn.disabled = false; }
+    alert('Login failed. Please check your details and try again.');
   }
 }

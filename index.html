@@ -160,7 +160,7 @@
 
       <div class="location-bar" onclick="showScreen('screen-location')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-        <span id="selected-location">Abuja, FCT</span>
+        <span id="selected-location">Nigeria</span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
       </div>
 
@@ -401,75 +401,12 @@
         </div>
       </div>
 
-      <p style="font-size:12px; color:var(--text3); padding: 4px 20px 14px; font-weight:500;">6 venues nearby</p>
+      <p id="search-results-count" style="font-size:12px; color:var(--text3); padding: 4px 20px 14px; font-weight:500;"></p>
 
       <div id="search-results" class="providers-list" style="padding-bottom: 100px;">
-        <div class="provider-card-new" onclick="openProviderProfile('Kings Barbershop','Barber','Wuse 2, Abuja',4.9,true)">
-          <div class="provider-card-img" style="background:linear-gradient(135deg,#E8F4FD,#BFDBFE); background-size:cover; background-position:center;">
-            <div class="provider-card-rating-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> 4.9</div>
-          </div>
-          <div class="provider-card-body">
-            <div class="provider-card-top">
-              <p class="provider-name">Kings Barbershop <span class="verified-dot"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span></p>
-              <p style="font-size:11px; color:#888;">0.8km · Wuse 2, Abuja</p>
-              <p style="font-size:11px; color:#888;">Barber · Open until 8:00 PM</p>
-            </div>
-            <div class="provider-service-preview">
-              <span>Signature Fade</span>
-              <span class="service-price-sm">₦2,500</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="provider-card-new" onclick="openProviderProfile('Glam Nails by Temi','Nail Tech','Garki, Abuja',4.8,true)">
-          <div class="provider-card-img" style="background:linear-gradient(135deg,#FEF3C7,#FDE68A); background-size:cover; background-position:center;">
-            <div class="provider-card-rating-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> 4.8</div>
-          </div>
-          <div class="provider-card-body">
-            <div class="provider-card-top">
-              <p class="provider-name">Glam Nails by Temi <span class="verified-dot"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span></p>
-              <p style="font-size:11px; color:#888;">1.2km · Garki, Abuja</p>
-              <p style="font-size:11px; color:#888;">Nail Tech · Open until 7:00 PM</p>
-            </div>
-            <div class="provider-service-preview">
-              <span>Gel Manicure</span>
-              <span class="service-price-sm">₦8,000</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="provider-card-new" onclick="openProviderProfile('Lash Queen Ada','Lash Tech','Maitama, Abuja',5.0,true)">
-          <div class="provider-card-img" style="background:linear-gradient(135deg,#EDE9FE,#C8B8FC); background-size:cover; background-position:center;">
-            <div class="provider-card-rating-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> 5.0</div>
-          </div>
-          <div class="provider-card-body">
-            <div class="provider-card-top">
-              <p class="provider-name">Lash Queen Ada <span class="verified-dot"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span></p>
-              <p style="font-size:11px; color:#888;">2.1km · Maitama, Abuja</p>
-              <p style="font-size:11px; color:#888;">Lash Tech · Open until 6:00 PM</p>
-            </div>
-            <div class="provider-service-preview">
-              <span>Classic Lash Set</span>
-              <span class="service-price-sm">₦8,000</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="provider-card-new" onclick="openProviderProfile('Zara Hair Studio','Hair Stylist','Gwarinpa, Abuja',4.7,true)">
-          <div class="provider-card-img" style="background:linear-gradient(135deg,#ECFDF5,#A7F3D0); background-size:cover; background-position:center;">
-            <div class="provider-card-rating-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> 4.7</div>
-          </div>
-          <div class="provider-card-body">
-            <div class="provider-card-top">
-              <p class="provider-name">Zara Hair Studio</p>
-              <p style="font-size:11px; color:#888;">3.4km · Gwarinpa, Abuja</p>
-              <p style="font-size:11px; color:#888;">Hair Stylist · Open until 8:00 PM</p>
-            </div>
-            <div class="provider-service-preview">
-              <span>Weave Installation</span>
-              <span class="service-price-sm">₦15,000</span>
-            </div>
-          </div>
+        <div style="text-align:center; padding:60px 20px;">
+          <div class="ai-spinner"></div>
+          <p style="margin-top:12px; font-size:13px; color:var(--text3);">Finding providers near you...</p>
         </div>
       </div>
 
@@ -503,7 +440,7 @@
         <div class="provider-cover-actions" style="z-index:2;">
           <div class="back-btn light" onclick="goBack()">&#8592;</div>
           <div style="display:flex; gap:10px;">
-            <div class="cover-action-btn" onclick="shareProfile(window.currentProviderName||'')">
+            <div class="cover-action-btn" onclick="shareProfile()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
             </div>
             <div class="cover-action-btn" id="save-provider-btn" onclick="toggleSaveProvider()">
@@ -517,14 +454,10 @@
       <div class="provider-info-bar">
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
           <div style="flex:1;">
-            <h2 class="provider-title" id="provider-page-name">— <span class="verified-check" id="provider-header-verified" style="display:none;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px;"><polyline points="20 6 9 17 4 12"/></svg></span></h2>
-            <p style="font-size:12px; color:var(--text3); margin-top:2px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="var(--accent)" stroke="none" style="vertical-align:-1px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span id="header-rating-number">—</span> (<span id="header-rating-count">0 reviews</span>) · <span id="header-location-text"></span><span id="header-distance-text"></span></p>
+            <h2 class="provider-title">Kings Barbershop <span class="verified-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px;"><polyline points="20 6 9 17 4 12"/></svg></span></h2>
+            <p style="font-size:12px; color:var(--text3); margin-top:2px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="var(--accent)" stroke="none" style="vertical-align:-1px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span id="header-rating-number">—</span> (<span id="header-rating-count">0 reviews</span>)<span id="provider-location-text"></span></p>
             <p style="font-size:12px; margin-top:2px; display:flex; align-items:center; gap:5px;" id="provider-availability-status"><span style="width:7px;height:7px;border-radius:50%;background:var(--text3);display:inline-block;"></span>Checking availability...</p>
-            <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
-              <span class="provider-tag" id="provider-featured-badge" style="display:none;">Featured</span>
-              <span class="provider-tag verified-tag" id="provider-verified-badge" style="display:none;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px;"><polyline points="20 6 9 17 4 12"/></svg> Verified</span>
-              <span class="provider-tag elite-tag" id="provider-elite-badge" style="display:none;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-1px;"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/></svg> Preen Elite</span>
-            </div>
+            <div id="provider-badges-row" style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;"></div>
           </div>
           <!-- SCORE BADGE -->
           <div onclick="showScreen('screen-provider-score')" style="flex-shrink:0; margin-left:12px; cursor:pointer;">
@@ -620,10 +553,7 @@
             <p style="font-size:14px; font-weight:600; margin-bottom:10px;">Location</p>
             <div style="background:var(--bg3); border-radius:var(--r-md); padding:14px; display:flex; align-items:center; gap:10px;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-              <div>
-                <p style="font-size:13px; color:var(--text3);" id="about-location-text">Location not set.</p>
-                <p style="font-size:12px; color:var(--primary); margin-top:2px; display:none;" id="about-distance-text"></p>
-              </div>
+              <p style="font-size:13px; color:var(--text3);" id="about-location-text">Location not set.</p>
             </div>
             <button id="get-directions-btn" onclick="openDirectionsToProvider()" style="display:none; width:100%; margin-top:10px; padding:12px; background:var(--primary); color:#fff; border:none; border-radius:var(--r-md); font-size:13px; font-weight:600; font-family:'Poppins',sans-serif; cursor:pointer; align-items:center; justify-content:center; gap:8px;">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;display:inline-block;margin-right:6px;"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>Get Directions
@@ -695,28 +625,13 @@
       </div>
       <div class="booking-provider-row">
         <div class="provider-img barber small"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div>
-        <div><p class="booking-provider-name">Kings Barbershop</p><p class="booking-provider-meta">Wuse 2, Abuja</p></div>
+        <div><p class="booking-provider-name" id="booking-provider-name-display"></p><p class="booking-provider-meta" id="booking-provider-meta-display"></p></div>
       </div>
       <div class="booking-form">
         <div class="form-group">
           <label>Select Services (choose one or more)</label>
           <div class="service-select-list" id="service-select-list">
-            <div class="service-select-item" onclick="toggleService(this, 'Signature Fade', 2500)">
-              <div><p style="font-size:13px; font-weight:500; color:var(--text);">Signature Fade</p><p style="font-size:11px; color:var(--text3); margin-top:2px;">45 min</p></div>
-              <div style="display:flex; align-items:center; gap:10px;"><span style="font-size:13px; font-weight:600; color:var(--primary);">₦2,500</span><div class="service-check"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div></div>
-            </div>
-            <div class="service-select-item" onclick="toggleService(this, 'Beard Trim & Shape', 1500)">
-              <div><p style="font-size:13px; font-weight:500; color:var(--text);">Beard Trim & Shape</p><p style="font-size:11px; color:var(--text3); margin-top:2px;">15 min</p></div>
-              <div style="display:flex; align-items:center; gap:10px;"><span style="font-size:13px; font-weight:600; color:var(--primary);">₦1,500</span><div class="service-check"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div></div>
-            </div>
-            <div class="service-select-item" onclick="toggleService(this, 'Full Cut + Beard', 3500)">
-              <div><p style="font-size:13px; font-weight:500; color:var(--text);">Full Cut + Beard</p><p style="font-size:11px; color:var(--text3); margin-top:2px;">1 hr</p></div>
-              <div style="display:flex; align-items:center; gap:10px;"><span style="font-size:13px; font-weight:600; color:var(--primary);">₦3,500</span><div class="service-check"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div></div>
-            </div>
-            <div class="service-select-item" onclick="toggleService(this, 'Line-up Only', 1000)">
-              <div><p style="font-size:13px; font-weight:500; color:var(--text);">Line-up Only</p><p style="font-size:11px; color:var(--text3); margin-top:2px;">20 min</p></div>
-              <div style="display:flex; align-items:center; gap:10px;"><span style="font-size:13px; font-weight:600; color:var(--primary);">₦1,000</span><div class="service-check"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div></div>
-            </div>
+            <p style="font-size:12px; color:var(--text3); text-align:center; padding:16px 0;">Loading services...</p>
           </div>
           <div class="service-total" style="margin-top:8px; display:none;" id="service-total-bar">
             <span style="font-size:13px; color:var(--text2);" id="selected-services-label">0 services selected</span>
@@ -858,7 +773,7 @@
       <div style="padding: 0 20px; display: flex; flex-direction: column; gap: 20px;">
         <div style="text-align: center; padding: 20px 0;">
           <div class="profile-avatar" style="margin: 0 auto 12px; width:70px; height:70px; font-size:22px;">LA</div>
-          <p id="review-provider-name" style="font-size: 18px; font-weight: 600;">Lash Queen Ada</p>
+          <p id="review-provider-name" style="font-size: 18px; font-weight: 600;"></p>
           <p style="font-size: 13px; color: #888; margin-top: 4px;">How was your experience?</p>
         </div>
         <div id="review-stars" style="display: flex; justify-content: center; gap: 12px;"></div>
@@ -1030,8 +945,16 @@
       <p class="auth-sub">Start accepting bookings today</p>
       <div class="form-group">
         <label>Business / Stage Name</label>
-        <input type="text" id="prov-name" placeholder="e.g. Glam by Temi, Kings Cuts, Zara Beauty"/>
+        <input type="text" id="prov-name" placeholder="e.g. Glam by Temi, Kings Cuts, Zara Beauty" oninput="suggestUsername(this.value)"/>
         <p style="font-size:11px;color:var(--text3);margin-top:4px;">This is what customers will see and search for.</p>
+      </div>
+      <div class="form-group">
+        <label>Your Preen Username</label>
+        <div style="position:relative;">
+          <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:600;color:var(--primary);pointer-events:none;">@</span>
+          <input type="text" id="prov-username" placeholder="glambytemii" style="padding-left:28px;" oninput="onUsernameInput(this.value)" autocapitalize="none" autocorrect="off" spellcheck="false"/>
+        </div>
+        <p id="username-status" style="font-size:11px;margin-top:5px;color:var(--text3);">Your link: preenget.ng/p/<span id="username-preview">…</span></p>
       </div>
       <div class="form-group"><label>Service Category</label><select id="prov-category">
             <option value="">Select your category</option>
@@ -1202,7 +1125,7 @@
           <span style="font-size:24px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;display:inline-block;"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2 3 .6 3 2-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg></span>
           <p>View Earnings</p>
         </div>
-        <div class="quick-action" onclick="shareProfile('Kings Barbershop')">
+        <div class="quick-action" onclick="shareProfile()">
           <span style="font-size:24px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;display:inline-block;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
           <p>Share Profile</p>
         </div>
@@ -2381,7 +2304,7 @@
         <div style="padding:16px 20px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--border); background:var(--card);">
           <div>
             <p style="font-size:13px; color:var(--text3);">Waiting for confirmation</p>
-            <p style="font-size:15px; font-weight:700; color:var(--text);" id="waiting-provider-name">Kings Barbershop</p>
+            <p style="font-size:15px; font-weight:700; color:var(--text);" id="waiting-provider-name"></p>
           </div>
           <div style="text-align:center;">
             <p style="font-size:10px; color:var(--text3); margin-bottom:2px;">Auto-cancels in</p>
@@ -2404,7 +2327,7 @@
               <p style="font-size:13px; font-weight:600; color:var(--text);">Waiting...</p>
             </div>
           </div>
-          <p style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:4px;" id="waiting-service-label">Signature Fade · ₦2,500</p>
+          <p style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:4px;" id="waiting-service-label"></p>
           <p style="font-size:12px; color:var(--text3); text-align:center; line-height:1.6;">The provider has 15 minutes to accept your booking. You will not be charged until they confirm.</p>
         </div>
 
@@ -2453,12 +2376,12 @@
         <div style="background:var(--bg2); border-radius:16px; padding:16px; border:1.5px solid var(--border);">
           <p style="font-size:14px; font-weight:600; margin-bottom:12px;">Booking Summary</p>
           <div style="display:flex; flex-direction:column; gap:8px;">
-            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Provider</span><span style="font-size:13px; font-weight:600;" id="pw-provider">Kings Barbershop</span></div>
-            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Service</span><span style="font-size:13px; font-weight:600;" id="pw-service">Signature Fade</span></div>
-            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Date</span><span style="font-size:13px; font-weight:600;" id="pw-date">Saturday 17 May</span></div>
-            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Time</span><span style="font-size:13px; font-weight:600;" id="pw-time">10:00 AM</span></div>
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Provider</span><span style="font-size:13px; font-weight:600;" id="pw-provider"></span></div>
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Service</span><span style="font-size:13px; font-weight:600;" id="pw-service"></span></div>
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Date</span><span style="font-size:13px; font-weight:600;" id="pw-date"></span></div>
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Time</span><span style="font-size:13px; font-weight:600;" id="pw-time"></span></div>
             <div style="height:1px; background:var(--border); margin:4px 0;"></div>
-            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Service fee</span><span style="font-size:13px; font-weight:600;" id="pw-service-fee">₦2,500</span></div>
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Service fee</span><span style="font-size:13px; font-weight:600;" id="pw-service-fee"></span></div>
             <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; color:var(--text2);">Platform protection</span><span style="font-size:13px; color:var(--success);">Free</span></div>
             <div style="height:1px; background:var(--border); margin:4px 0;"></div>
             <div style="display:flex; justify-content:space-between;"><span style="font-size:14px; font-weight:700;">Total</span><span style="font-size:16px; font-weight:700; color:var(--primary);" id="pw-total">₦2,500</span></div>
