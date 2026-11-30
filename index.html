@@ -103,6 +103,39 @@
     </div>
   </div>
 
+  <!-- OTP VERIFICATION SCREEN -->
+  <div class="screen" id="screen-otp">
+    <div class="auth-screen">
+      <div class="auth-header">
+        <div class="back-btn" onclick="goBack()">&#8592;</div>
+      </div>
+      <div style="text-align:center;margin-bottom:28px;">
+        <div style="width:64px;height:64px;background:rgba(139,92,246,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        </div>
+        <h2 class="auth-title" style="margin-bottom:8px;">Check your email</h2>
+        <p style="font-size:13px;color:var(--text3);line-height:1.6;">We sent a 6-digit code to<br><strong id="otp-email-display" style="color:var(--text);"></strong></p>
+      </div>
+      <div class="form-group">
+        <label style="text-align:center;display:block;margin-bottom:12px;">Enter the 6-digit code</label>
+        <div style="display:flex;gap:8px;justify-content:center;margin-bottom:8px;">
+          <input type="tel" maxlength="1" id="otp-1" oninput="otpNext(this,'otp-2')" onkeydown="otpBack(event,this,null)" style="width:46px;height:56px;text-align:center;font-size:22px;font-weight:700;border:2px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);font-family:Poppins,sans-serif;outline:none;"/>
+          <input type="tel" maxlength="1" id="otp-2" oninput="otpNext(this,'otp-3')" onkeydown="otpBack(event,this,'otp-1')" style="width:46px;height:56px;text-align:center;font-size:22px;font-weight:700;border:2px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);font-family:Poppins,sans-serif;outline:none;"/>
+          <input type="tel" maxlength="1" id="otp-3" oninput="otpNext(this,'otp-4')" onkeydown="otpBack(event,this,'otp-2')" style="width:46px;height:56px;text-align:center;font-size:22px;font-weight:700;border:2px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);font-family:Poppins,sans-serif;outline:none;"/>
+          <input type="tel" maxlength="1" id="otp-4" oninput="otpNext(this,'otp-5')" onkeydown="otpBack(event,this,'otp-3')" style="width:46px;height:56px;text-align:center;font-size:22px;font-weight:700;border:2px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);font-family:Poppins,sans-serif;outline:none;"/>
+          <input type="tel" maxlength="1" id="otp-5" oninput="otpNext(this,'otp-6')" onkeydown="otpBack(event,this,'otp-4')" style="width:46px;height:56px;text-align:center;font-size:22px;font-weight:700;border:2px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);font-family:Poppins,sans-serif;outline:none;"/>
+          <input type="tel" maxlength="1" id="otp-6" oninput="otpNext(this,null)" onkeydown="otpBack(event,this,'otp-5')" style="width:46px;height:56px;text-align:center;font-size:22px;font-weight:700;border:2px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);font-family:Poppins,sans-serif;outline:none;"/>
+        </div>
+        <p id="otp-error" style="text-align:center;font-size:12px;color:#ef4444;min-height:16px;margin-top:4px;"></p>
+      </div>
+      <button class="btn-primary" id="otp-verify-btn" onclick="handleOTPVerify()">Verify &amp; Continue</button>
+      <p style="text-align:center;font-size:13px;color:var(--text3);margin-top:16px;">
+        Didn't get the code? <span id="otp-resend-btn" onclick="resendOTP()" style="color:var(--primary);cursor:pointer;font-weight:600;">Resend</span>
+      </p>
+      <p id="otp-resend-timer" style="text-align:center;font-size:12px;color:var(--text3);margin-top:4px;"></p>
+    </div>
+  </div>
+
   <!-- LOGIN SCREEN -->
   <div class="screen" id="screen-login">
     <div class="auth-screen">

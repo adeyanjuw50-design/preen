@@ -3995,20 +3995,192 @@ async function handleSignup() {
   const email = document.getElementById('signup-email').value.trim();
   const password = document.getElementById('signup-password').value.trim();
   if (!name || !phone || !email || !password) { alert('Please fill in all fields.'); return; }
-  document.getElementById('profile-name').textContent = name;
-  document.getElementById('profile-email').textContent = email;
-  saveUser(name, email, phone, 'customer');
-  // This was the real root cause of bookings/notifications being invisible after
-  // a fresh signup: these identity keys were never set here at all (only
-  // handleLogin set them), so every phone-matching lookup had nothing to match.
-  localStorage.setItem('preen_role', 'customer');
-  localStorage.setItem('preen_user_name', name);
-  localStorage.setItem('preen_user_email', email);
-  localStorage.setItem('preen_user_phone', phone);
-  const redirect = localStorage.getItem('preen_redirect_screen');
-  localStorage.removeItem('preen_redirect_screen');
-  showScreen(redirect || 'screen-home');
-  setTimeout(updateHomeForGuest, 100);
+  if (!db) { alert('Connection error. Please try again.'); return; }
+
+  const btn = document.getElementById('cust-signup-btn');
+  if (btn) { btn.textContent = 'Creating account...'; btn.disabled = true; btn.style.opacity = '0.7'; }
+
+  try {
+    // Create the Supabase auth account — Supabase will email a 4-digit OTP code
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: name, phone } }
+    });
+
+    if (error) {
+      if (btn) { btn.textContent = 'Create Account'; btn.disabled = false; btn.style.opacity = '1'; }
+      if (error.message.includes('already registered') || error.message.includes('already exists')) {
+        alert('An account with this email already exists. Please log in instead.');
+        showScreen('screen-login');
+      } else {
+        alert('Signup failed: ' + error.message);
+      }
+      return;
+    }
+
+    // Store pending signup details — completed after OTP verification
+    localStorage.setItem('preen_pending_name', name);
+    localStorage.setItem('preen_pending_phone', phone);
+    localStorage.setItem('preen_pending_email', email);
+
+    if (btn) { btn.textContent = 'Create Account'; btn.disabled = false; btn.style.opacity = '0.5'; }
+
+    // Show OTP screen
+    const emailDisplay = document.getElementById('otp-email-display');
+    if (emailDisplay) emailDisplay.textContent = email;
+    clearOTPBoxes();
+    showScreen('screen-otp');
+    startOTPResendTimer();
+    setTimeout(() => { const f = document.getElementById('otp-1'); if (f) f.focus(); }, 300);
+
+  } catch (e) {
+    if (btn) { btn.textContent = 'Create Account'; btn.disabled = false; btn.style.opacity = '1'; }
+    alert('Something went wrong. Please try again.');
+  }
+}
+
+// OTP helpers
+function otpNext(el, nextId) {
+  el.value = el.value.replace(/\D/g, '').slice(-1); // digits only, 1 char
+  const errorEl = document.getElementById('otp-error');
+  if (errorEl) errorEl.textContent = '';
+  // Highlight active box
+  document.querySelectorAll('[id^="otp-"]').forEach(b => b.style.borderColor = 'var(--border)');
+  el.style.borderColor = 'var(--primary)';
+  if (el.value && nextId) {
+    const next = document.getElementById(nextId);
+    if (next) { next.focus(); next.style.borderColor = 'var(--primary)'; }
+  }
+  // Auto-submit when all 6 filled
+  const all = ['otp-1','otp-2','otp-3','otp-4','otp-5','otp-6'].map(id => document.getElementById(id));
+  if (all.every(b => b && b.value)) handleOTPVerify();
+}
+
+function otpBack(e, el, prevId) {
+  if (e.key === 'Backspace' && !el.value && prevId) {
+    const prev = document.getElementById(prevId);
+    if (prev) { prev.value = ''; prev.focus(); prev.style.borderColor = 'var(--primary)'; }
+  }
+}
+
+function clearOTPBoxes() {
+  ['otp-1','otp-2','otp-3','otp-4','otp-5','otp-6'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.value = ''; el.style.borderColor = 'var(--border)'; }
+  });
+  const errorEl = document.getElementById('otp-error');
+  if (errorEl) errorEl.textContent = '';
+}
+
+let _otpResendTimer = null;
+function startOTPResendTimer() {
+  const btn = document.getElementById('otp-resend-btn');
+  const timerEl = document.getElementById('otp-resend-timer');
+  if (btn) btn.style.pointerEvents = 'none', btn.style.opacity = '0.4';
+  let secs = 60;
+  if (timerEl) timerEl.textContent = 'Resend available in ' + secs + 's';
+  if (_otpResendTimer) clearInterval(_otpResendTimer);
+  _otpResendTimer = setInterval(() => {
+    secs--;
+    if (secs <= 0) {
+      clearInterval(_otpResendTimer);
+      if (btn) btn.style.pointerEvents = 'auto', btn.style.opacity = '1';
+      if (timerEl) timerEl.textContent = '';
+    } else {
+      if (timerEl) timerEl.textContent = 'Resend available in ' + secs + 's';
+    }
+  }, 1000);
+}
+
+async function resendOTP() {
+  const email = localStorage.getItem('preen_pending_email');
+  if (!email || !db) return;
+  const btn = document.getElementById('otp-resend-btn');
+  if (btn) btn.textContent = 'Sending...';
+  try {
+    await db.auth.resend({ type: 'signup', email });
+    clearOTPBoxes();
+    startOTPResendTimer();
+    if (btn) btn.textContent = 'Resend';
+    const errorEl = document.getElementById('otp-error');
+    if (errorEl) { errorEl.style.color = 'var(--primary)'; errorEl.textContent = 'New code sent!'; }
+    setTimeout(() => { if (errorEl) { errorEl.textContent = ''; errorEl.style.color = '#ef4444'; } }, 3000);
+  } catch (e) {
+    if (btn) btn.textContent = 'Resend';
+    alert('Could not resend code. Please try again.');
+  }
+}
+
+async function handleOTPVerify() {
+  const code = ['otp-1','otp-2','otp-3','otp-4','otp-5','otp-6'].map(id => {
+    const el = document.getElementById(id); return el ? el.value : '';
+  }).join('');
+
+  const errorEl = document.getElementById('otp-error');
+
+  if (code.length < 6) {
+    if (errorEl) errorEl.textContent = 'Please enter the full 6-digit code.';
+    return;
+  }
+
+  const email = localStorage.getItem('preen_pending_email');
+  if (!email || !db) { if (errorEl) errorEl.textContent = 'Session expired. Please sign up again.'; return; }
+
+  const verifyBtn = document.getElementById('otp-verify-btn');
+  if (verifyBtn) { verifyBtn.textContent = 'Verifying...'; verifyBtn.disabled = true; }
+
+  try {
+    const { data, error } = await db.auth.verifyOtp({ email, token: code, type: 'signup' });
+
+    if (error) {
+      if (verifyBtn) { verifyBtn.textContent = 'Verify & Continue'; verifyBtn.disabled = false; }
+      if (errorEl) errorEl.textContent = 'Incorrect code. Please try again.';
+      // Shake the boxes
+      ['otp-1','otp-2','otp-3','otp-4','otp-5','otp-6'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.style.borderColor = '#ef4444'; el.style.animation = 'shake 0.3s'; setTimeout(() => { el.style.animation = ''; }, 300); }
+      });
+      return;
+    }
+
+    // OTP verified — now complete the user profile
+    const name = localStorage.getItem('preen_pending_name') || '';
+    const phone = localStorage.getItem('preen_pending_phone') || '';
+
+    // Insert into user table
+    if (db && name) {
+      await db.from('user').upsert([{ full_name: name, email, phone, role: 'customer' }], { onConflict: 'email' });
+    }
+
+    // Set localStorage session
+    localStorage.setItem('preen_role', 'customer');
+    localStorage.setItem('preen_user_name', name);
+    localStorage.setItem('preen_user_email', email);
+    localStorage.setItem('preen_user_phone', phone);
+
+    // Update profile display
+    const profileNameEl = document.getElementById('profile-name');
+    const profileEmailEl = document.getElementById('profile-email');
+    if (profileNameEl) profileNameEl.textContent = name;
+    if (profileEmailEl) profileEmailEl.textContent = email;
+
+    // Clean up pending keys
+    localStorage.removeItem('preen_pending_name');
+    localStorage.removeItem('preen_pending_phone');
+    localStorage.removeItem('preen_pending_email');
+
+    if (verifyBtn) { verifyBtn.textContent = 'Verify & Continue'; verifyBtn.disabled = false; }
+
+    const redirect = localStorage.getItem('preen_redirect_screen');
+    localStorage.removeItem('preen_redirect_screen');
+    showScreen(redirect || 'screen-home');
+    setTimeout(updateHomeForGuest, 100);
+
+  } catch (e) {
+    if (verifyBtn) { verifyBtn.textContent = 'Verify & Continue'; verifyBtn.disabled = false; }
+    if (errorEl) errorEl.textContent = 'Something went wrong. Please try again.';
+  }
 }
 
 function handleLogin() {
